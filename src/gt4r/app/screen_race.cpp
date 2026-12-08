@@ -4009,8 +4009,41 @@ public:
                 setup_.opponents.clear();
                 test_car(app, setup_, q);
                 entry_row_car(app, setup_, q);
-                draw_grid(app, setup_, q);
+                menu::RaceRequest grid_q = q;
+                if (sequence_ == "championship" && menus_->game().series.races_run >= 1 && grid_q.overwrite_enemy_num <= 0 &&
+                    menus_->game().series.entrants.size() > 1 && app.db()) {
+                    gt3r::Vfs* vfs = app.vfs();
+                    const db::RaceEvents ev(*app.db(), [vfs](const std::string& path) { return vfs->read(path); });
+                    const std::optional<db::RaceEvent> re = db::find_event(ev, q.race, region_of(app));
+                    const std::vector<db::Opponent> pool = re ? ev.pool(*re) : std::vector<db::Opponent>{};
+                    const db::Labels* cars = app.db()->labels("GENERIC_CAR");
+                    grid_q.entries.assign(1, q.car);
+                    grid_q.entry_paints.assign(1, -1);
+                    grid_q.entry_enemies.assign(1, std::string());
+                    for (size_t k = 1; k < menus_->game().series.entrants.size(); ++k) {
+                        const auto& e = menus_->game().series.entrants[k];
+                        const std::string* car = cars && (e.code >> 32) == 0 ? cars->label(u32(e.code)) : nullptr;
+                        if (!car || car->empty()) continue;
+                        std::string enemy;
+                        for (const db::Opponent& o : pool)
+                            if (o.car == *car) {
+                                enemy = o.enemy;
+                                break;
+                            }
+                        grid_q.entries.push_back(*car);
+                        grid_q.entry_paints.push_back(e.paint);
+                        grid_q.entry_enemies.push_back(std::move(enemy));
+                    }
+                    if (grid_q.entries.size() > 1) grid_q.overwrite_enemy_num = s32(grid_q.entries.size() - 1);
+                }
+                draw_grid(app, setup_, grid_q);
                 if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
+                else if (sequence_ == "championship" && menus_->game().series.races_run >= 1) {
+                    std::vector<std::pair<std::string, std::optional<sim::Equipment>>> entries{{setup_.car, setup_.player_equipment}};
+                    for (size_t i = 0; i < setup_.opponents.size(); ++i)
+                        entries.emplace_back(setup_.opponents[i], i < setup_.opponent_equipment.size() ? setup_.opponent_equipment[i] : std::nullopt);
+                    setup_.grid_slots = menu::championship_grid_places(*menus_, entries);
+                }
                 arcade_tires(app, setup_, q);
                 if (sequence_ == "single_race") apply_arcade_options(setup_);
                 if (sequence_ == "photo_develop") develop_setup();
@@ -4022,7 +4055,8 @@ public:
                         gt3r::Vfs* vfs = app.vfs();
                         try {
                             const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-                            if (const std::optional<db::RaceEvent> e = db::find_event(events, q.race, region_of(app))) row_laps = e->laps;
+                            const std::string event_code = sequence_ == "championship" ? championship_race() : q.race;
+                            if (const std::optional<db::RaceEvent> e = db::find_event(events, event_code, region_of(app))) row_laps = e->laps;
                         } catch (const std::exception& e) {
                             LOG_WARN("Drive: the event's laps: %s", e.what());
                         }
@@ -6138,7 +6172,7 @@ private:
                 // or run to its end): 0x119BD8.
                 menu::GameState& g = menus_->game();
                 const bool over = g.series.race_count > 0 && g.series.races_run >= g.series.race_count;
-                if (command == "COMMAND_RETIRE_CHAMPIONSHIP" || over) g.suspend_series(false);
+                if (command == "COMMAND_RETIRE_CHAMPIONSHIP" || command == "COMMAND_NEXT_RACE" || over) g.suspend_series(false);
                 else if (command == "COMMAND_EXIT") g.suspend_series(true);
             }
             leave_to_menus(app);

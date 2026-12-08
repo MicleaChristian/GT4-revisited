@@ -14,7 +14,8 @@ namespace gt4r::db {
 namespace {
 
 constexpr u32 kCourseTable = 0x22, kEnemyTable = 0x26, kRaceTable = 0x23;
-constexpr size_t kMaxGrid = 6; // the save keeps six drivers for a championship (docs/formats/save.md)
+constexpr size_t kMaxGrid = 6;       // the save keeps six drivers for a championship (docs/formats/save.md)
+constexpr size_t kMaxSeriesStem = 26; // `suspended_racecode` is 0x20 bytes (`<stem>_CCRR\0` <= 32)
 
 void put16(Bytes& b, size_t o, u32 v) {
     if (o + 2 <= b.size()) b[o] = u8(v), b[o + 1] = u8(v >> 8);
@@ -28,6 +29,14 @@ u32 get32(ByteSpan b, size_t o) { return o + 4 <= b.size() ? u32(b[o] | b[o + 1]
 std::string slug(std::string s) {
     for (char& c : s) c = std::isalnum(static_cast<unsigned char>(c)) ? char(std::tolower(static_cast<unsigned char>(c))) : '_';
     return s;
+}
+
+std::string series_stem(const std::string& mod, const std::string& id) {
+    std::string s = "x_" + slug(mod) + "_" + slug(id);
+    if (s.size() <= kMaxSeriesStem) return s;
+    char tail[16];
+    std::snprintf(tail, sizeof tail, "_%07x", mod_row_id(s, "SERIES", 0) & 0x0FFFFFFFu);
+    return s.substr(0, kMaxSeriesStem - 8) + tail;
 }
 
 } // namespace
@@ -54,7 +63,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         st.mod = mod, st.file = file;
         const size_t slash = mod_file_name_at(file), dot = file.rfind(".ini");
         const std::string id = file.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
-        st.series = "x_" + slug(mod) + "_" + slug(id);
+        st.series = series_stem(mod, id);
         auto fail = [&](const std::string& why) {
             st.error = why;
             out.statuses_.push_back(st);
@@ -112,7 +121,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         }
         ModEventSeries s;
         s.series = st.series, s.mod = mod, s.title = def->title.empty() ? id : def->title, s.description = def->description;
-        s.league = def->league, s.championship = def->championship || def->races.size() > 1;
+        s.league = def->league, s.championship = def->championship;
         auto make_row = [&](const gt3r::data::ModEventRace& r, std::string* why) -> std::optional<Bytes> {
             const std::optional<u32> course = courses->id(r.course);
             if (!course) {
@@ -121,9 +130,8 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             }
             Bytes row(base_row.begin(), base_row.end());
             put32(row, 0x00, *course), put32(row, 0x04, kCourseTable);
-            put16(row, 0x20 + 0, 0);
             for (size_t k = 0; k < 6; ++k) put16(row, 0x20 + 2 * k, std::min<u32>(def->prizes[k] / 100, 0xFFFF));
-            put16(row, 0x2C, std::min<u32>(def->bonus / 100, 0x7FFF));
+            put16(row, 0x2C, s.championship ? std::min<u32>(def->bonus / 100, 0x7FFF) : 0);
             row[0x3E] = u8(std::min<size_t>(kMaxGrid, r.cars > 0 ? size_t(r.cars) + 1 : kMaxGrid));
             row[0x43] = u8(std::clamp(r.laps, 1, 99));
             row[0x45] = u8(std::clamp(def->license, 0, 6));
@@ -157,17 +165,22 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             continue;
         }
         char code[96];
+        const size_t count = std::min<size_t>(built.size(), 99);
+        const size_t prefix = s.championship ? count : 0;
         if (s.championship) {
-            std::snprintf(code, sizeof code, "%s_0500", s.series.c_str());
+            std::snprintf(code, sizeof code, "%s_%02zu00", s.series.c_str(), count);
             add(code, built.front());
             s.item = code;
         }
-        for (size_t k = 0; k < built.size() && k < 99; ++k) {
-            std::snprintf(code, sizeof code, "%s_05%02zu", s.series.c_str(), k + 1);
+        for (size_t k = 0; k < count; ++k) {
+            std::snprintf(code, sizeof code, "%s_%02zu%02zu", s.series.c_str(), prefix, k + 1);
             add(code, built[k]);
             s.races.push_back(code);
         }
-        if (!s.championship) s.item = s.races.front();
+        if (!s.championship) {
+            std::snprintf(code, sizeof code, "%s_0000", s.series.c_str());
+            s.item = count > 1 ? std::string(code) : s.races.front();
+        }
         st.warnings.push_back("loaded " + std::to_string(s.races.size()) + " race(s)");
         out.series_.push_back(std::move(s));
         out.statuses_.push_back(std::move(st));

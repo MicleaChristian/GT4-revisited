@@ -279,9 +279,15 @@ void start_quick_work(Runtime& rt, const RaceRequest& q) {
     }
     // The player's own start of an event (0x114334, a championship's 0x119A78: the event's license).
     if (const std::shared_ptr<GameNatives> n = natives_of(rt); n && (q.sequence == "solo_event" || q.sequence == "championship")) {
+        std::string found = q.race;
         ByteSpan row;
         for (const std::string& label : db::race_labels(q.race, rt.region()))
-            if (row.empty() && !label.empty()) row = n->db().row("RACE", label);
+            if (row.empty() && !label.empty()) {
+                row = n->db().row("RACE", label);
+                if (!row.empty()) found = label;
+            }
+        if (q.sequence == "championship" && (!s.suspended || s.series.label != found))
+            s.series = {found, 0, series_race_count(found), {}};
         w.set("IsASpec", event_aspec_allowed(n->db(), s, r8(row, 0x45)) ? 1 : 0);
     }
     // The photo drive's fill (0x11B2D0): A-spec and B-spec both offered (+0x490, +0x494 = 1) whatever the course; its page's

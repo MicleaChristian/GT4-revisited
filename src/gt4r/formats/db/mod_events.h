@@ -6,9 +6,10 @@
 //
 // What the database adds: a RACE row for each race, cloned from a base race of the disc (the file's `base` when the disc has
 // it, else the Sunday Cup's first race) with the course, laps, field size, prizes and license written over it, labelled
-// `<series>_05NN` (a championship also gets its own `<series>_0500`, as the disc's `pr_tuning_0500` has), and the race's pool of
-// opponents (RACES/<35><row>): the cars of the file's [field] that have an ENEMY_CARS row, else the base race's own. The menus
-// list the series on a league page (menu/mod_event_lists.cpp).
+// `<series>_<count><round>` (`<series>_00NN` for single races, `<series>_<CC>NN` with its own `<series>_<CC>00` for a
+// championship of `CC` races, as `race_util.ad` and `series_race_count` read the count from those two digits), and the race's
+// pool of opponents (RACES/<35><row>): the cars of the file's [field] that have an ENEMY_CARS row, else the base race's own.
+// The menus list the series on a league page (menu/mod_event_lists.cpp).
 
 #include "gt4r/formats/db/specdb.h"
 
