@@ -1651,6 +1651,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     rt.vm().after_load = [g = n.get(), r](Vm& vm, const std::string& name, const std::shared_ptr<script::Module>& into) {
         if (name.size() >= 8 && name.compare(name.size() - 8, 8, "_carlist") == 0) add_mod_cars_to_lists(*g, into);
         add_mod_wheels_to_lists(*g, into);
+        add_mod_events_to_lists(*g, into);
         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
         shorten_tune_shop_wait(*r, vm);
     };

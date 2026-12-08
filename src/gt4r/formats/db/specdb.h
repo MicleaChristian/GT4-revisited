@@ -87,6 +87,7 @@ struct CourseEntry {
 class ModCars;
 class ModMakers;
 class ModWheels;
+class ModEvents;
 // A mod car's or maker's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
 struct ModPicture {
     std::string disc, png;
@@ -141,6 +142,8 @@ public:
     const ModCars& mod_cars();
     // The mods' wheels (mod_wheels.h), worked out with the mods' cars: their rows and labels in WHEEL, their tiles.
     const ModWheels& mod_wheels();
+    // The mods' events (mod_events.h): their RACE rows and labels and their pools of opponents.
+    const ModEvents& mod_events();
     // The mods' cars the reader lists now that are not in yet (a mod installed since they were worked out), added to every table
     // read and to come; the labels added. The ones in stay as they are (a removed mod's car stays until the database is made
     // again), and so do the tables, label lists and pools already handed out (rows are added to them).
@@ -173,6 +176,7 @@ private:
     std::unique_ptr<ModCars> mods_;
     std::unique_ptr<ModMakers> makers_of_mods_;
     std::unique_ptr<ModWheels> wheels_;
+    std::unique_ptr<ModEvents> events_;
     void read_mod_makers(bool more);
     int mods_state_ = 0; // 0 not worked out, 1 being worked out (the tables read as the disc has them), 2 done
 };

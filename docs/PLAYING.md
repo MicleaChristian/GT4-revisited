@@ -230,8 +230,17 @@ down* on a mod's page write its `priority`). A texture pack's pictures (PNG, any
 the texture they replace: *Save the game's textures* writes every car's, course's and figure's texture under that name
 (`gt4tool textures <disc> <folder> car/lod/fdeu0006` a few of them). Packs change what is loaded from then on. They replace
 the textures of the 3D models, the menus' pictures and the race display's pictures; the fonts are not replaced. A menu or
-race display picture drawn larger than the original takes the original's place on screen. Mods' cars are below; their
-events and liveries are not read.
+race display picture drawn larger than the original takes the original's place on screen. Mods' cars and events are below; their
+liveries are not read.
+
+**Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
+series joins the end of its league's list in Gran Turismo mode and in Quick race (`league = r/beginner/beginner`, or
+professional, or extreme; else the Beginner Hall), as a championship of its races (`championship = yes`) or as single
+races. What is read: `title`, `league`, `championship`, `prizes` (credits by place), `bonus`, `base` (a race of the disc whose
+rules fill what the file leaves out; else the Sunday Cup's first race), `[entry] license`, `[field] opponents` (cars of the
+disc or mod cars with an opponent row of the disc's; else the base race's opponents) and `[race1]` to `[race10]` with `course`
+(a course label of this disc), `laps` and `cars` (the grid is six at most, as the game's save keeps six drivers). The
+rest of the format (pictures, tunes, points, a prize car, the cars allowed) is not read yet.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 

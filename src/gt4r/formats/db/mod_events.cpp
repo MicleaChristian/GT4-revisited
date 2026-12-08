@@ -1,0 +1,199 @@
+#include "gt4r/formats/db/mod_events.h"
+
+#include "gt4r/formats/db/mod_cars.h"
+
+#include "base/file.h"
+#include "game/data/mod_events.h"
+
+#include <algorithm>
+#include <cctype>
+#include <set>
+
+namespace gt4r::db {
+
+namespace {
+
+constexpr u32 kCourseTable = 0x22, kEnemyTable = 0x26, kRaceTable = 0x23;
+constexpr size_t kMaxGrid = 6; // the save keeps six drivers for a championship (docs/formats/save.md)
+
+void put16(Bytes& b, size_t o, u32 v) {
+    if (o + 2 <= b.size()) b[o] = u8(v), b[o + 1] = u8(v >> 8);
+}
+void put32(Bytes& b, size_t o, u32 v) {
+    if (o + 4 <= b.size())
+        for (size_t i = 0; i < 4; ++i) b[o + i] = u8(v >> (8 * i));
+}
+u32 get32(ByteSpan b, size_t o) { return o + 4 <= b.size() ? u32(b[o] | b[o + 1] << 8 | b[o + 2] << 16 | u32(b[o + 3]) << 24) : 0; }
+
+std::string slug(std::string s) {
+    for (char& c : s) c = std::isalnum(static_cast<unsigned char>(c)) ? char(std::tolower(static_cast<unsigned char>(c))) : '_';
+    return s;
+}
+
+} // namespace
+
+ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
+    ModEvents out;
+    const Labels* races = db.labels("RACE");
+    const Labels* courses = db.labels("COURSE");
+    const Labels* cars = db.labels("GENERIC_CAR");
+    const Table* race_table = db.table("RACE");
+    const Table* enemies = db.table("ENEMY_CARS");
+    if (!races || !courses || !race_table) return out;
+    std::set<u32> taken;
+    for (size_t at = 0; at < list.size();) {
+        size_t end = list.find('\n', at);
+        if (end == std::string_view::npos) end = list.size();
+        const std::string_view line = list.substr(at, end - at);
+        at = end + 1;
+        const size_t tab = line.find('\t');
+        if (tab == std::string_view::npos) continue;
+        const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
+        if (!mod_file_in(file, "events")) continue;
+        ModEventStatus st;
+        st.mod = mod, st.file = file;
+        const size_t slash = mod_file_name_at(file), dot = file.rfind(".ini");
+        const std::string id = file.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
+        st.series = "x_" + slug(mod) + "_" + slug(id);
+        auto fail = [&](const std::string& why) {
+            st.error = why;
+            out.statuses_.push_back(st);
+        };
+        const std::optional<Bytes> text = gt3r::read_host_file(file);
+        if (!text) {
+            fail("the file is not read");
+            continue;
+        }
+        std::string error;
+        const std::optional<gt3r::data::ModEventDef> def =
+            gt3r::data::parse_mod_event(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
+        if (!def) {
+            fail(error);
+            continue;
+        }
+        // The base race: the file's, else the Sunday Cup's first.
+        std::optional<u32> base = races->id(def->base);
+        if (!base) base = races->id("am_sunday_0001");
+        const ByteSpan base_row = base ? race_table->row(*base) : ByteSpan();
+        if (base_row.empty()) {
+            fail("this disc has no base race to copy");
+            continue;
+        }
+        if (def->races.empty()) {
+            fail("the event has no race");
+            continue;
+        }
+        // The pool: the [field] cars that have an ENEMY_CARS row, else the base race's.
+        Bytes pool;
+        {
+            std::vector<std::pair<u32, u32>> entries; // ENEMY_CARS row, paint + 1
+            std::set<u32> used;
+            if (enemies && cars)
+                for (const gt3r::data::ModEventCar& c : def->field) {
+                    const std::optional<u32> car = cars->id(c.label);
+                    if (!car) continue;
+                    for (size_t i = 0; i < enemies->size(); ++i)
+                        if (get32(enemies->row_at(i), 0) == *car && used.insert(enemies->ids()[i]).second) {
+                            entries.emplace_back(enemies->ids()[i], c.color == 0xFFFFFFFFu ? 0xFFFFFFFFu : c.color + 1);
+                            break;
+                        }
+                }
+            if (entries.empty()) {
+                if (const std::optional<Bytes> f = db.race_file(*base)) pool = *f;
+                if (!pool.empty()) st.warnings.push_back("none of its [field] cars has an ENEMY_CARS row: the base race's opponents race");
+            } else {
+                pool.assign(8 + 16 * entries.size(), 0);
+                put32(pool, 0, u32(entries.size()));
+                for (size_t i = 0; i < entries.size(); ++i) {
+                    put32(pool, 8 + 16 * i, entries[i].first), put32(pool, 12 + 16 * i, kEnemyTable);
+                    put32(pool, 16 + 16 * i, entries[i].second), put32(pool, 20 + 16 * i, 0xFFFFFFFFu);
+                }
+            }
+        }
+        ModEventSeries s;
+        s.series = st.series, s.mod = mod, s.title = def->title.empty() ? id : def->title, s.description = def->description;
+        s.league = def->league, s.championship = def->championship || def->races.size() > 1;
+        auto make_row = [&](const gt3r::data::ModEventRace& r, std::string* why) -> std::optional<Bytes> {
+            const std::optional<u32> course = courses->id(r.course);
+            if (!course) {
+                *why = "this disc has no course " + r.course;
+                return std::nullopt;
+            }
+            Bytes row(base_row.begin(), base_row.end());
+            put32(row, 0x00, *course), put32(row, 0x04, kCourseTable);
+            put16(row, 0x20 + 0, 0);
+            for (size_t k = 0; k < 6; ++k) put16(row, 0x20 + 2 * k, std::min<u32>(def->prizes[k] / 100, 0xFFFF));
+            put16(row, 0x2C, std::min<u32>(def->bonus / 100, 0x7FFF));
+            row[0x3E] = u8(std::min<size_t>(kMaxGrid, r.cars > 0 ? size_t(r.cars) + 1 : kMaxGrid));
+            row[0x43] = u8(std::clamp(r.laps, 1, 99));
+            row[0x45] = u8(std::clamp(def->license, 0, 6));
+            return row;
+        };
+        auto add = [&](const std::string& code, const Bytes& row) -> bool {
+            u32 id = mod_row_id(code, "RACE", 0);
+            while (taken.count(id) || !race_table->row(id).empty()) id = 0x40000000u | ((id + 1) & 0x3FFFFFFFu);
+            taken.insert(id);
+            out.rows_.emplace_back(id, row);
+            out.labels_.emplace_back(code, id);
+            if (!pool.empty()) out.pools_[id] = pool;
+            (void)kRaceTable;
+            return true;
+        };
+        std::string why;
+        const size_t rows_before = out.rows_.size(), labels_before = out.labels_.size();
+        bool ok = true;
+        std::vector<Bytes> built;
+        for (const gt3r::data::ModEventRace& r : def->races) {
+            std::optional<Bytes> row = make_row(r, &why);
+            if (!row) {
+                ok = false;
+                break;
+            }
+            built.push_back(std::move(*row));
+        }
+        if (!ok) {
+            out.rows_.resize(rows_before), out.labels_.resize(labels_before);
+            fail(why);
+            continue;
+        }
+        char code[96];
+        if (s.championship) {
+            std::snprintf(code, sizeof code, "%s_0500", s.series.c_str());
+            add(code, built.front());
+            s.item = code;
+        }
+        for (size_t k = 0; k < built.size() && k < 99; ++k) {
+            std::snprintf(code, sizeof code, "%s_05%02zu", s.series.c_str(), k + 1);
+            add(code, built[k]);
+            s.races.push_back(code);
+        }
+        if (!s.championship) s.item = s.races.front();
+        st.warnings.push_back("loaded " + std::to_string(s.races.size()) + " race(s)");
+        out.series_.push_back(std::move(s));
+        out.statuses_.push_back(std::move(st));
+    }
+    std::sort(out.rows_.begin(), out.rows_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    return out;
+}
+
+void ModEvents::extend(const std::string& table, Table& t) const {
+    if (table != "RACE" || rows_.empty()) return;
+    std::vector<std::pair<u32, Bytes>> add;
+    for (const auto& [id, row] : rows_)
+        if (row.size() == t.row_size() && t.row(id).empty()) add.emplace_back(id, row);
+    if (!add.empty()) t.add_rows(std::move(add));
+}
+
+void ModEvents::extend(const std::string& table, Labels& l) const {
+    if (table != "RACE") return;
+    for (const auto& [label, id] : labels_)
+        if (!l.id(label) && !l.label(id)) l.entries.emplace_back(label, id);
+}
+
+std::optional<Bytes> ModEvents::race_file(u32 race_row) const {
+    const auto it = pools_.find(race_row);
+    if (it == pools_.end()) return std::nullopt;
+    return it->second;
+}
+
+} // namespace gt4r::db
