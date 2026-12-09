@@ -14,6 +14,7 @@
 #include "gt4r/race/exhaust_flames.h"
 #include "gt4r/race/driver_figure.h"
 #include "gt4r/race/mod_car_body.h"
+#include "gt4r/race/reflection_streaks.h"
 #include "gt4r/race/simulation.h"
 #include "race/hood_camera.h"
 #include "race/lamp_glows.h"
@@ -242,6 +243,10 @@ public:
     // tail lamps, the brake lamps), in the model's frame. `head`, `brake`, `tail`: the course's
     // strengths for each list.
     const gt3r::race::CarLampSet& lamps() const { return lamps_; }
+    // The lamps the road reflection's streaks are drawn for (RaceCarModel::vf37 0x391470; none at lamp level 0): the lit
+    // list at full strength (a flashing lamp at its pattern's), the brake lamps while `brake_ramp` (the brake's four-frame
+    // ramp) is above 0 (a fading lamp at that strength, the others at 1 while `braking`), the tail lamps at 0.3. Into `out`.
+    void streak_lamps(float brake_ramp, bool braking, std::vector<StreakLamp>& out) const;
     void set_lamp_strengths(float head, float brake, float tail);
     // The course's factor on the lamps' directional power (Env0 +0x17A0).
     void set_lamp_type_factor(float factor);

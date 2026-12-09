@@ -349,7 +349,7 @@ panels (an engine change, not made).
 Code: `CourseScene::reflection_course` hands slots 9, 10, 13 and 14 to the shared engine's pass
 (`engine/gt3r/src/race/wet_road.*`) as a course file of its layout; slot 50's sky is drawn into
 the buffer first. `race::RoadReflection` (`src/gt4r/race/road_reflection.*`) runs that pass
-without its blur and does GT4's blur passes and composite (below). Not drawn: the lamp streaks. The engine lays the alpha clear and the composite
+without its blur and does GT4's blur passes and composite (below), with the cars' lamp streaks (`race::ReflectionStreaks`, `src/gt4r/race/reflection_streaks.*`) drawn into its buffer after the mirrored cars. The engine lays the alpha clear and the composite
 on quads just past 0.1 m from the camera (Gran Turismo 3's near plane); Gran Turismo 4's cameras other than a car's own move
 their near plane out with the lens (`race::lens_near`: the replay cameras, the start and scenic shots, the scene behind the
 menus), so `RoadReflection::add_frame_items` scales those quads about the camera past the view's own near plane.
@@ -368,6 +368,21 @@ the full scenery.
 - Mirrored cars (flag bit 16) and lamp streaks (bit 17, the picture of slot 40) go in, then the
   blur passes (+0xC2C). The race view mirrors each car (but the in-car view's own) in the plane
   of the road under its wheels (`CarVisual::add_mirror_items`, the shadows' plane without the lift).
+- **The lamp streaks** (RacePS2Base::vf114 0x341A30, from vf111 after the mirrored cars when bit 17 is set): 13 courses
+  (`lasvegas`, `paris_rally` and `r_paris_rally`, the four Route 5s, `ss_fremont`, `ss_gion`, `ss_sanmarco`, `ss_shibuya`,
+  `ss_times`, `tsukuba_wet`). Their settings, Env0 +0xE60..+0xE7C (0x398918 -> 0x3B8DA0): a color (+0xE60..+0xE68) x a
+  gain (+0xE6C), a half-width facing the eye and side on (+0xE70, +0xE74), the most the near end lies from the lamp
+  (+0xE78) and the far end (+0xE7C). Most of the 13: 1 1 0.8 (Paris, Route 5) or 1 1 1 x 0.3 .. 0.4, 0.5 / 0.5, 1.0, 0.5;
+  `ss_gion` 0.3 0.3 0.2 x 0.3, 0.69 / 0.5, 0.4, 1.8; `tsukuba_wet` 1 1 1 x 1.0, 0.3 / 0.25, 0, 0.06. Each car not skipped
+  for the mirrored cars is mirrored in the plane under its wheels (RaceCarModel::vf35 0x3905B0) and its lamps listed
+  (vf37 0x391470; none with its lamps off): the lit list at 1 (a flashing lamp at its pattern's strength, 0x3916E0), the
+  brake lamps while the brake's ramp is above 0 (a fading lamp at the ramp, the others at 1 while braking; spoiler lamps
+  not with the stock spoiler gone), the tail lamps at 0.3. Per lamp (0x3B8EA0), in eye space with L the lamp's place, U
+  the car's y axis and D the lamp's third axis (+0x20): none when L.z + 0.5 > 0 or c = D . L / |L| < 0; a strip in the
+  plane z = L.z + 0.5 about the lamp's point there, (L.x, L.y) (L.z + 0.5) / L.z, half-width ((+0xE70 - +0xE74) c +
+  +0xE74) x the lamp's +0x40 across (-U.y, U.x), from min(the lamp's y, +0xE78) to +0xE7C along U (texture u 0 .. 1
+  across, v 0 .. 1 along, 0x6A2660); its color the lamp's (+0x54) x its strength x c x the course's, held to 255 (128 =
+  1.0) on slot 40's picture (a 32 x 64 Tex1), added (ALPHA 0x68, FIX 128) without depth writes.
 - The buffer is put on the road with the blend mode +0xC20 and the color (+0xC10, +0xC14,
   +0xC18) x +0xC1C (gain 0.5 on 74 courses; dry Tsukuba 1 1 1 x 0.5, wet Tsukuba 0.9 0.9 0.85
   x 1.0 with mode 0x54).
