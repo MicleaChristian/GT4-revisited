@@ -34,10 +34,12 @@ PointerHit pointer_hit(Runtime& rt, const std::vector<DrawnBox>& drawn, float x,
 
 // A drag's progress along a list (pointer_drag).
 struct PointerDrag {
-    std::weak_ptr<LiveWidget> bar; // the bar it started on: its value follows the point
+    std::weak_ptr<LiveWidget> bar; // a hold's bar: its value follows the point
     std::weak_ptr<LiveWidget> box; // the list it started on (none: it moves nothing)
     std::weak_ptr<LiveWidget> pan; // else the scroll window (the map) it started in
     bool started = false;
+    bool held = false;       // started by a press held still on a bar (pointer_hold)
+    bool hold_tried = false; // the press held now was looked at for a hold
     float left = 0;     // what has not made a step yet (page units along the list)
     float x = 0, y = 0; // where it was last
 };
@@ -53,6 +55,9 @@ bool pointer_wheel(Runtime& rt, const std::vector<DrawnBox>& drawn, float x, flo
 // content with the finger, held there; let go, the place nearest the window's middle takes the focus and the window
 // goes on to it as it follows the focus.
 bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& drag, float x0, float y0, float x, float y, bool end);
+// A press from (x0, y0), now at (x, y), held still a while: on a bar whose keys move it, the focus there and the value
+// under the point, then following it (as a drag on it) until let go. True when it took the press.
+bool pointer_hold(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& drag, float x0, float y0, float x, float y);
 // The right button: Cancel.
 void pointer_back(Runtime& rt);
 

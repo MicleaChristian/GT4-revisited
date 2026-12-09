@@ -720,7 +720,9 @@ private:
         }
         if (!finger_.down && !finger_.up && !pinch_.on) claim_down_ = claim_up_ = {-1e9f, -1e9f};
         if (!error_.empty()) return;
-        menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_);
+        const App::PointerPress& press = app.pointer_press();
+        const bool held_here = press.down && near(claim_down_, press.sx, press.sy);
+        menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_, held_here ? nullptr : &press);
     }
 
     // The held finger as the pad: a round button Cross held on it with the left stick, the finder L1 held with it (the pan), the
