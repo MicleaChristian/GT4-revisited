@@ -259,7 +259,7 @@ int Database::race_unit(const std::string& label) {
         if (!id) continue;
         const std::vector<u32>& ids = t->ids();
         const auto it = std::lower_bound(ids.begin(), ids.end(), *id);
-        if (it == ids.end() || *it != *id) return -1;
+        if (it == ids.end() || *it != *id || (*id & 0x40000000u) != 0) return -1;
         const int unit = int(it - ids.begin());
         return unit < 768 ? unit : -1;
     }
