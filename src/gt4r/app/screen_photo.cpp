@@ -16,6 +16,7 @@
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/model/mdls.h"
+#include "gt4r/input/key_config.h"
 #include "gt4r/menu/photo_natives.h"
 #include "gt4r/menu/pointer.h"
 #include "gt4r/menu/project.h"
@@ -56,6 +57,8 @@ public:
         rt_.photo.reset();
         rt_.photo_picture.reset();
         menu::text_measure().measure = measure_before_;
+        if (sound_hooked_) rt_.on_sound = sound_before_;
+        if (rumbling_) app_.input().set_rumble(0, {});
     }
 
     void update(App& app, double dt) override {
@@ -87,6 +90,7 @@ public:
                 tap_cross_ = false;
                 if (rt_.photo) rt_.photo->touch_at.reset(), rt_.photo->touch_heading.reset(), rt_.photo->touch_length.reset();
             }
+            rumble(app, dt);
             if (rt_.finished()) {
                 menu::photo_day(rt_, rt_.photo ? rt_.photo->course : std::string());
                 app.pop();
@@ -224,6 +228,12 @@ private:
         };
         measure_before_ = menu::text_measure().measure;
         menu::text_measure().measure = [this](const menu::LiveWidget& face, float& w, float& h) { drawer_.measure(face, w, h); };
+        // The camera's feel (ours): its sounds as they play.
+        sound_before_ = rt_.on_sound, sound_hooked_ = true;
+        rt_.on_sound = [this](const menu::SoundCall& call) {
+            if (sound_before_) sound_before_(call);
+            heard(call);
+        };
         rt_.game().next_sequence.clear();
         rt_.start_project("photo_shoot");
     }
@@ -793,6 +803,35 @@ private:
         }
     }
 
+    // ----- rumble (ours): a light one while the focusing sound ("zoom") plays, a short heavy one at the shutter ("shutter"),
+    // on the first player's pad (or the phone, InputManager::set_rumble), with the game's vibration option on.
+
+    static constexpr double kShutterRumble = 0.12;  // seconds of the shutter's
+    static constexpr double kFocusFallback = 0.4;   // seconds of the focus's when its sound could not be followed
+    void heard(const menu::SoundCall& call) {
+        if (call.object != "sound" || call.method != "play" || call.args.empty()) return;
+        const std::string name = call.args[0].to_string();
+        if (name == "shutter") shutter_left_ = kShutterRumble;
+        else if (name == "zoom") {
+            audio::AppSound* sound = app_.sound();
+            focus_played_ = sound ? sound->menu().last_played() : audio::MenuSound::Played{};
+            focus_left_ = focus_played_.id ? 0 : kFocusFallback;
+        }
+    }
+    void rumble(App& app, double dt) {
+        shutter_left_ = std::max(0.0, shutter_left_ - dt), focus_left_ = std::max(0.0, focus_left_ - dt);
+        audio::AppSound* sound = app.sound();
+        if (focus_played_.id && !(sound && sound->menu().still_playing(focus_played_))) focus_played_ = {};
+        const bool vibration = input::get_option(input::port_from_text(rt_.game().option_text("controllers_1p")), "VIBRATION");
+        gt3r::PadRumble r{};
+        if (vibration && shutter_left_ > 0) r = {255, 255};
+        else if (vibration && (focus_played_.id || focus_left_ > 0)) r = {0, 60};
+        const bool on = r.small || r.large;
+        if (!on && !rumbling_) return;
+        app.input().set_rumble(0, r);
+        rumbling_ = on;
+    }
+
     App& app_;
     menu::Runtime& rt_;
     PageDrawer drawer_;
@@ -825,6 +864,10 @@ private:
     std::vector<render::DrawItem> items_;
     std::vector<SDL_FRect> rects_;
     std::function<void(const menu::LiveWidget&, float&, float&)> measure_before_;
+    std::function<void(const menu::SoundCall&)> sound_before_;
+    bool sound_hooked_ = false, rumbling_ = false;
+    audio::MenuSound::Played focus_played_;
+    double shutter_left_ = 0, focus_left_ = 0;
     double time_ = 0;
     bool preview_ = false;
     std::string error_;

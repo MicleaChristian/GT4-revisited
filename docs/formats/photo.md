@@ -110,6 +110,11 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
   fingers' first spread over their spread now, kept to the slider's range (the slider follows). A finger held on the map before
   the pinch is given up: no move, no Cross.
 
+### Rumble (ours)
+
+With the game's Vibration option on, the first player's pad (or the phone, Controls "Phone vibration") rumbles lightly while
+the focusing sound (`zoom`, played as the focus is set) sounds, and hard for 0.12 s at the shutter (`shutter`).
+
 ## The lens (0x36F480)
 
 Kept as whole tenths of a millimetre and hundredths of an f-number; the film is 36 x 24 mm. The view's
