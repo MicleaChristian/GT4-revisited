@@ -164,13 +164,14 @@ public:
         for (const auto& page : rt_.open_pages())
             if (menu::Project* project = rt_.project_of(*page)) drawer_.draw(*project, *page, x, 0, scale, 0, {}, tp.page_opacity);
         drawer_.boxes = nullptr;
-        // The round buttons as drawn (the camera's modes, held with the stick: docs/formats/photo.md "The modes").
+        // The round buttons as drawn (the camera's modes, held with the stick: docs/formats/photo.md "The modes"; the shutter, held
+        // and let go).
         round_.clear();
         const menu::LiveWidget* page = rt_.current_page();
         on_shoot_page_ = page && page->name == "ShootRoot";
         for (const menu::DrawnBox& b : boxes_)
             if (b.widget && b.widget->is("Button") && b.box.w > 0 && b.box.h > 0)
-                for (const char* n : {"Pan", "Roll", "Orbit", "Move", "Climb"})
+                for (const char* n : {"Pan", "Roll", "Orbit", "Move", "Climb", "Shoot"})
                     if (b.widget->name == n) round_.push_back({{x + b.box.x * scale, b.box.y * scale, b.box.w * scale, b.box.h * scale}, b.widget});
         cursor_.draw(rt_, drawer_, x, scale);
         if (const float cover = rt_.fade_cover(); cover > 0) ui.fill(x, 0, 640 * scale, 480 * scale, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
@@ -753,7 +754,10 @@ private:
         }
         const float sx = std::clamp((f.x - f.x0) / kReach, -1.0f, 1.0f), sy = std::clamp((f.y - f.y0) / kReach, -1.0f, 1.0f);
         switch (f.hold) {
-        case Hold::Button: touch_buttons_ |= menu::Runtime::Pad::kCross, touch_stick_ = {sx, sy}; break;
+        case Hold::Button:
+            touch_buttons_ |= menu::Runtime::Pad::kCross;
+            if (!(f.button && f.button->name == "Shoot")) touch_stick_ = {sx, sy}; // (the shutter: Cross alone)
+            break;
         case Hold::Finder: touch_buttons_ |= menu::Runtime::Pad::kL1, touch_stick_ = {sx, sy}; break;
         case Hold::Map: map_touch(*s, f); break;
         case Hold::None: break;
