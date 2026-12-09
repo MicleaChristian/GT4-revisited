@@ -752,6 +752,7 @@ private:
                 const bool focused = page && page->focus.lock().get() == f.button;
                 menu::pointer_tap(rt_, boxes_, (f.x0 - page_x_) / page_scale_, f.y0 / page_scale_);
                 if (!focused) rt_.key(menu::Key::Accept);
+                if (shutter(f)) tap_cross_ = true; // (the shutter: Cross pressed and let go at once)
             } else if (f.hold == Hold::Finder) {
                 rt_.key(menu::Key::L1);
             } else if (f.hold == Hold::Map && s->mode == photo::Mode::Car) {
@@ -763,8 +764,7 @@ private:
         const float sx = std::clamp((f.x - f.x0) / kReach, -1.0f, 1.0f), sy = std::clamp((f.y - f.y0) / kReach, -1.0f, 1.0f);
         switch (f.hold) {
         case Hold::Button:
-            touch_buttons_ |= menu::Runtime::Pad::kCross;
-            if (!(f.button && f.button->name == "Shoot")) touch_stick_ = {sx, sy}; // (the shutter: Cross alone)
+            if (!shutter(f)) touch_buttons_ |= menu::Runtime::Pad::kCross, touch_stick_ = {sx, sy};
             break;
         case Hold::Finder: touch_buttons_ |= menu::Runtime::Pad::kL1, touch_stick_ = {sx, sy}; break;
         case Hold::Map: map_touch(*s, f); break;
@@ -773,6 +773,8 @@ private:
         // (Let go: the buttons held one more step, so the scripts see them let go.)
         if (f.up) f = {};
     }
+
+    static bool shutter(const Finger& f) { return f.button && f.button->name == "Shoot"; }
 
     // The map's pixel under a point of the screen.
     std::array<float, 2> map_pixel(const photo::PhotoCamera& c, float x, float y) const {
@@ -801,10 +803,10 @@ private:
         }
     }
 
-    // ----- rumble (ours): a light one while the focusing sound ("zoom") plays, a short heavy one at the shutter ("shutter"),
+    // ----- rumble (ours): a light one while the focusing sound ("zoom") plays, a short light pulse at the shutter ("shutter"),
     // on the first player's pad (or the phone, InputManager::set_rumble), with the game's vibration option on.
 
-    static constexpr double kShutterRumble = 0.12;  // seconds of the shutter's
+    static constexpr double kShutterRumble = 0.1;   // seconds of the shutter's pulse
     static constexpr double kFocusFallback = 0.4;   // seconds of the focus's when its sound could not be followed
     void heard(const menu::SoundCall& call) {
         if (call.object != "sound" || call.method != "play" || call.args.empty()) return;
@@ -822,8 +824,7 @@ private:
         if (focus_played_.id && !(sound && sound->menu().still_playing(focus_played_))) focus_played_ = {};
         const bool vibration = input::get_option(input::port_from_text(rt_.game().option_text("controllers_1p")), "VIBRATION");
         gt3r::PadRumble r{};
-        if (vibration && shutter_left_ > 0) r = {255, 255};
-        else if (vibration && (focus_played_.id || focus_left_ > 0)) r = {0, 60};
+        if (vibration && (shutter_left_ > 0 || focus_played_.id || focus_left_ > 0)) r = {0, 60};
         const bool on = r.small || r.large;
         if (!on && !rumbling_) return;
         app.input().set_rumble(0, r);

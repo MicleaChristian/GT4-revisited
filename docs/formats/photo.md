@@ -101,7 +101,7 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
 - The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch").
 - A round button (Pan, Roll, Orbit, Move, Climb) held: the focus on it and Cross held, the finger's way from where it went down
   the left stick (its full way 144 UI units off); let go, Cross is let go.
-- The shutter (Shoot) held: the focus on it and Cross held, without the stick; let go, Cross is let go (its release).
+- The shutter (Shoot) touched: the focus on it and Cross pressed and let go at once (the photo is taken on the release).
 - The finder held (no mode taken): L1 held, the pan, with the finger as the stick.
 - The map while the camera is moved: the camera's pointer under the finger; let go, Cross (put down where it may stand).
 - The map while the car is moved: a drag from the car's mark moves it under the finger; a press off the mark turns it to face
@@ -113,7 +113,7 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
 ### Rumble (ours)
 
 With the game's Vibration option on, the first player's pad (or the phone, Controls "Phone vibration") rumbles lightly while
-the focusing sound (`zoom`, played as the focus is set) sounds, and hard for 0.12 s at the shutter (`shutter`).
+the focusing sound (`zoom`, played as the focus is set) sounds, and in a light 0.1 s pulse at the shutter (`shutter`).
 
 ## The lens (0x36F480)
 
