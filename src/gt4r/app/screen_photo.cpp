@@ -5,6 +5,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/menu_cursor.h"
 #include "gt4r/app/menu_page_drawer.h"
+#include "gt4r/app/menu_pointer.h"
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/photo_exposure.h"
 #include "gt4r/app/sixtieths.h"
@@ -16,6 +17,7 @@
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/model/mdls.h"
 #include "gt4r/menu/photo_natives.h"
+#include "gt4r/menu/pointer.h"
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/runtime_internal.h"
@@ -67,12 +69,23 @@ public:
             time_ += dt;
             const int steps = take_sixtieths(time_);
             send_keys(m);
-            const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
+            pointer_frame(app);
+            if (steps > 0) apply_touch();
+            menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
+            pad.buttons |= touch_buttons_;
+            pad.sticks[2] = std::clamp(pad.sticks[2] + touch_stick_[0], -1.0f, 1.0f);
+            pad.sticks[3] = std::clamp(pad.sticks[3] + touch_stick_[1], -1.0f, 1.0f);
             for (int i = 0; i < steps; ++i) {
-                rt_.set_pad(pad);
+                menu::Runtime::Pad now = pad;
+                if (i == 0 && tap_cross_) now.buttons |= menu::Runtime::Pad::kCross;
+                rt_.set_pad(now);
                 step();
                 rt_.update();
                 cursor_.step(rt_);
+            }
+            if (steps > 0) {
+                tap_cross_ = false;
+                if (rt_.photo) rt_.photo->touch_at.reset(), rt_.photo->touch_heading.reset();
             }
             if (rt_.finished()) {
                 menu::photo_day(rt_, rt_.photo ? rt_.photo->course : std::string());
@@ -86,6 +99,51 @@ public:
 
     bool follows_aspect() const override { return true; }
     gt3r::TouchLayout touch_layout() const override { return gt3r::TouchLayout::Menu; }
+    bool takes_touch(float x, float y) const override { return hold_at(x, y).kind != Hold::None; }
+
+    // A finger or the mouse's left button (ours; docs/formats/photo.md "Touch"): held on a round button, on the finder, or on the map
+    // while the car or the camera is moved, this screen takes it; anything else is the pages' (app/menu_pointer.h).
+    void on_event(App&, const SDL_Event& e) override {
+        float x = 0, y = 0;
+        bool down = false, up = false, mouse = false;
+        SDL_FingerID id = 0;
+        switch (e.type) {
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            if (e.tfinger.touchID == SDL_MOUSE_TOUCHID) return;
+            x = e.tfinger.x, y = e.tfinger.y, id = e.tfinger.fingerID;
+            down = e.type == SDL_EVENT_FINGER_DOWN, up = e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (e.button.which == SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return;
+            x = e.button.x, y = e.button.y, mouse = true;
+            down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN, up = !down;
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            if (e.motion.which == SDL_TOUCH_MOUSEID) return;
+            x = e.motion.x, y = e.motion.y, mouse = true;
+            break;
+        default: return;
+        }
+        Finger& f = finger_;
+        if (down) {
+            if (f.down || f.up) return; // (one at a time)
+            const HoldAt h = hold_at(x, y);
+            if (h.kind == Hold::None) return;
+            f = {};
+            f.down = f.fresh = true, f.mouse = mouse, f.id = id, f.hold = h.kind, f.button = h.button;
+            f.x0 = f.x = x, f.y0 = f.y = y;
+            claim_down_ = {x, y};
+            return;
+        }
+        if (!f.down || f.mouse != mouse || (!mouse && id != f.id)) return;
+        f.x = x, f.y = y;
+        if (std::hypot(x - f.x0, y - f.y0) > kTapSlop) f.moved = true;
+        if (up) f.down = false, f.up = true, claim_up_ = {x, y};
+    }
 
     void render(App&, Ui& ui) override {
         ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
@@ -97,11 +155,22 @@ public:
         if (rt_.photo && rt_.photo->rendering) expose(ui);
         const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
         ui_ = &ui;
+        map_rect_ = finder_rect_ = {};
+        boxes_.clear(), drawer_.boxes = &boxes_, page_x_ = x, page_scale_ = scale;
         const menu::TransitionPicture tp = menu::transition_picture(rt_.vm().attribute(rt_.context(), "transition"));
         drawer_.menu_frame = rt_.frame();
         drawer_.tip_hold = (rt_.pad().buttons & menu::Runtime::Pad::kL3) != 0;
         for (const auto& page : rt_.open_pages())
             if (menu::Project* project = rt_.project_of(*page)) drawer_.draw(*project, *page, x, 0, scale, 0, {}, tp.page_opacity);
+        drawer_.boxes = nullptr;
+        // The round buttons as drawn (the camera's modes, held with the stick: docs/formats/photo.md "The modes").
+        round_.clear();
+        const menu::LiveWidget* page = rt_.current_page();
+        on_shoot_page_ = page && page->name == "ShootRoot";
+        for (const menu::DrawnBox& b : boxes_)
+            if (b.widget && b.widget->is("Button") && b.box.w > 0 && b.box.h > 0)
+                for (const char* n : {"Pan", "Roll", "Orbit", "Move", "Climb"})
+                    if (b.widget->name == n) round_.push_back({{x + b.box.x * scale, b.box.y * scale, b.box.w * scale, b.box.h * scale}, b.widget});
         cursor_.draw(rt_, drawer_, x, scale);
         if (const float cover = rt_.fade_cover(); cover > 0) ui.fill(x, 0, 640 * scale, 480 * scale, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
         ui_ = nullptr;
@@ -294,6 +363,7 @@ private:
 
     // The finder (PhotoViewFace, 0x1BD438): the scene through the lens, its filters and vignette.
     void draw_finder(const SDL_FRect& dst) {
+        finder_rect_ = dst;
         if (!ui_ || !world_ || dst.w <= 1 || dst.h <= 1 || !rt_.photo) return;
         menu::PhotoShoot& s = *rt_.photo;
         SDL_Renderer* r = ui_->renderer();
@@ -386,6 +456,7 @@ private:
 
     // The map (PhotoMapWindow, 0x194AD0): the location's model from above, the places the camera and the car may take, the view.
     void draw_map(const SDL_FRect& dst) {
+        map_rect_ = dst;
         if (!ui_ || dst.w <= 1 || dst.h <= 1 || !rt_.photo) return;
         menu::PhotoShoot& s = *rt_.photo;
         photo::PhotoCamera& c = s.camera;
@@ -559,9 +630,134 @@ private:
         return f;
     }
 
+    // ----- touch and the mouse (ours)
+
+    static constexpr float kTapSlop = 8;  // UI units a tap may move
+    static constexpr float kReach = 36;   // UI units from where a hold started to the stick's full way
+    static constexpr float kCarReach = 28; // map pixels round the car's mark a drag of the car starts in
+    enum class Hold { None, Button, Finder, Map };
+    struct HoldAt {
+        Hold kind = Hold::None;
+        const menu::LiveWidget* button = nullptr;
+    };
+    struct Finger {
+        bool down = false, up = false, fresh = false, moved = false, mouse = false, car_move = false;
+        SDL_FingerID id = 0;
+        Hold hold = Hold::None;
+        const menu::LiveWidget* button = nullptr;
+        float x0 = 0, y0 = 0, x = 0, y = 0;
+    };
+    struct Round {
+        SDL_FRect at;
+        const menu::LiveWidget* widget;
+    };
+    static bool inside(const SDL_FRect& r, float x, float y) { return r.w > 1 && r.h > 1 && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
+
+    // What a press at (x, y), UI units, would hold: none off the photo page, in a dialog, or while the photo is taken.
+    HoldAt hold_at(float x, float y) const {
+        if (!error_.empty() || !rt_.photo || !on_shoot_page_ || rt_.photo->rendering) return {};
+        for (const Round& r : round_)
+            if (inside(r.at, x, y)) return {Hold::Button, r.widget};
+        const photo::Mode m = rt_.photo->mode;
+        if ((m == photo::Mode::Car || m == photo::Mode::Camera) && inside(map_rect_, x, y)) return {Hold::Map, nullptr};
+        if (m == photo::Mode::None && inside(finder_rect_, x, y)) return {Hold::Finder, nullptr};
+        return {};
+    }
+
+    // The pages' share of the mouse and fingers: what this screen held is not theirs.
+    void pointer_frame(App& app) {
+        using Kind = gt3r::PointerInput::Action::Kind;
+        auto near = [](const SDL_FPoint& p, float x, float y) { return std::fabs(p.x - x) < 0.5f && std::fabs(p.y - y) < 0.5f; };
+        std::vector<gt3r::PointerInput::Action> pages;
+        for (const gt3r::PointerInput::Action& a : app.pointer()) {
+            if ((a.kind == Kind::Drag || a.kind == Kind::DragEnd) && near(claim_down_, a.sx, a.sy)) continue;
+            if (a.kind == Kind::Click && (near(claim_up_, a.x, a.y) || near(claim_down_, a.x, a.y))) continue;
+            if (a.kind == Kind::Hover && finger_.down && finger_.mouse) continue;
+            pages.push_back(a);
+        }
+        if (!finger_.down && !finger_.up) claim_down_ = claim_up_ = {-1e9f, -1e9f};
+        if (!error_.empty()) return;
+        menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_);
+    }
+
+    // The held finger as the pad: a round button Cross held on it with the left stick, the finder L1 held with it (the pan), the
+    // map the place or the heading of what is moved (photo::Pad::at, ::heading) and a tap or a let go as Cross.
+    void apply_touch() {
+        touch_buttons_ = 0;
+        touch_stick_ = {0, 0};
+        if (cross_next_) tap_cross_ = true, cross_next_ = false;
+        Finger& f = finger_;
+        if (!f.down && !f.up) return;
+        menu::PhotoShoot* s = rt_.photo.get();
+        if (!s) return void(f = {});
+        if (f.fresh) {
+            f.fresh = false;
+            if (f.hold == Hold::Button && page_scale_ > 0) {
+                // On its own: the focus there (a tap), then Cross.
+                const menu::LiveWidget* page = rt_.current_page();
+                const bool focused = page && page->focus.lock().get() == f.button;
+                menu::pointer_tap(rt_, boxes_, (f.x0 - page_x_) / page_scale_, f.y0 / page_scale_);
+                if (!focused) rt_.key(menu::Key::Accept);
+            } else if (f.hold == Hold::Finder) {
+                rt_.key(menu::Key::L1);
+            } else if (f.hold == Hold::Map && s->mode == photo::Mode::Car) {
+                const photo::PhotoCamera& c = s->camera;
+                const auto [mx, my] = map_pixel(c, f.x0, f.y0);
+                f.car_move = std::hypot(mx - c.map_x(c.drag().x), my - c.map_y(c.drag().z)) < kCarReach;
+            }
+        }
+        const float sx = std::clamp((f.x - f.x0) / kReach, -1.0f, 1.0f), sy = std::clamp((f.y - f.y0) / kReach, -1.0f, 1.0f);
+        switch (f.hold) {
+        case Hold::Button: touch_buttons_ |= menu::Runtime::Pad::kCross, touch_stick_ = {sx, sy}; break;
+        case Hold::Finder: touch_buttons_ |= menu::Runtime::Pad::kL1, touch_stick_ = {sx, sy}; break;
+        case Hold::Map: map_touch(*s, f); break;
+        case Hold::None: break;
+        }
+        // (Let go: the buttons held one more step, so the scripts see them let go.)
+        if (f.up) f = {};
+    }
+
+    // The map's pixel under a point of the screen.
+    std::array<float, 2> map_pixel(const photo::PhotoCamera& c, float x, float y) const {
+        return {(x - map_rect_.x) / map_rect_.w * c.window_w(), (y - map_rect_.y) / map_rect_.h * c.window_h()};
+    }
+    // The camera: it follows the finger, put down where the finger is let go. The car: a drag from its mark moves it, a press off
+    // it turns it toward the finger, a tap on it puts it down.
+    void map_touch(menu::PhotoShoot& s, const Finger& f) {
+        photo::PhotoCamera& c = s.camera;
+        if (map_rect_.w <= 1 || map_rect_.h <= 1) return;
+        const auto [mx, my] = map_pixel(c, f.x, f.y);
+        const photo::Vec2 at{c.center_x + (mx - c.window_w() * 0.5f) * c.span_x() / c.window_w(),
+                             c.center_z + (my - c.window_h() * 0.5f) * c.base_length / c.window_h()};
+        if (s.mode == photo::Mode::Camera) {
+            s.touch_at = at;
+            if (f.up) cross_next_ = true;
+        } else if (s.mode == photo::Mode::Car) {
+            if (f.car_move) {
+                if (f.moved) s.touch_at = at;
+                if (f.up && !f.moved) tap_cross_ = true;
+            } else {
+                // (The car's mark on the map is turned by -heading, its arrow up the map at 0.)
+                const float dx = at.x - c.drag().x, dz = at.z - c.drag().z;
+                if (dx * dx + dz * dz > 1e-6f) s.touch_heading = std::atan2(-dx, -dz) * 180.0f / kPi;
+            }
+        }
+    }
+
     App& app_;
     menu::Runtime& rt_;
     PageDrawer drawer_;
+    std::vector<menu::DrawnBox> boxes_; // the pages' widgets as last drawn, where (the pointer)
+    menu::PointerDrag pointer_drag_;
+    float page_x_ = 0, page_scale_ = 0;
+    SDL_FRect map_rect_{}, finder_rect_{}; // where the map and the finder were last drawn, UI units
+    std::vector<Round> round_;
+    bool on_shoot_page_ = false;
+    Finger finger_;
+    SDL_FPoint claim_down_{-1e9f, -1e9f}, claim_up_{-1e9f, -1e9f}; // the held press's ends (the pages do not get them)
+    u32 touch_buttons_ = 0;
+    std::array<float, 2> touch_stick_{};
+    bool tap_cross_ = false, cross_next_ = false;
     PhotoFaces faces_;
     MenuCursor cursor_;
     Ui* ui_ = nullptr; // while a frame is drawn

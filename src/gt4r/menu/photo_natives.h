@@ -47,6 +47,9 @@ struct PhotoShoot {
     photo::Correction correction() const { return photo::correction(filters); }
     photo::Aspect aspect; // the option's
     std::vector<float> apertures; // the program's f-numbers (0x620E70), 16
+    // Ours: a finger or the mouse on the map while the car or the camera is moved (photo::Pad::at, ::heading).
+    std::optional<photo::Vec2> touch_at;
+    std::optional<float> touch_heading;
 };
 
 // A member of a PhotoMapWindow or PhotoRenderFace; null for another name.

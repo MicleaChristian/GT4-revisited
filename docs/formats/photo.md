@@ -93,6 +93,19 @@ In the pages: Cross held on one of the four round buttons, or L1 (pan), L2 (roll
 length's slider. The shutter takes the photo when Cross is let go. A slider's step grows while its
 key is held (the scripts' `repeat_start`).
 
+### Touch (ours)
+
+Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mouse's left button
+(`app/screen_photo.cpp`), made of the pad's moves above:
+
+- The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch").
+- A round button (Pan, Roll, Orbit, Move, Climb) held: the focus on it and Cross held, the finger's way from where it went down
+  the left stick (its full way 36 UI units off); let go, Cross is let go.
+- The finder held (no mode taken): L1 held, the pan, with the finger as the stick.
+- The map while the camera is moved: the camera's pointer under the finger; let go, Cross (put down where it may stand).
+- The map while the car is moved: a drag from the car's mark moves it under the finger; a press off the mark turns it to face
+  the finger; a tap on the mark is Cross. Triangle (the on-screen button) takes either back.
+
 ## The lens (0x36F480)
 
 Kept as whole tenths of a millimetre and hundredths of an f-number; the film is 36 x 24 mm. The view's
