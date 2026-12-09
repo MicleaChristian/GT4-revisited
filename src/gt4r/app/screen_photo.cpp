@@ -85,7 +85,7 @@ public:
             }
             if (steps > 0) {
                 tap_cross_ = false;
-                if (rt_.photo) rt_.photo->touch_at.reset(), rt_.photo->touch_heading.reset();
+                if (rt_.photo) rt_.photo->touch_at.reset(), rt_.photo->touch_heading.reset(), rt_.photo->touch_length.reset();
             }
             if (rt_.finished()) {
                 menu::photo_day(rt_, rt_.photo ? rt_.photo->course : std::string());
@@ -99,7 +99,7 @@ public:
 
     bool follows_aspect() const override { return true; }
     gt3r::TouchLayout touch_layout() const override { return gt3r::TouchLayout::Menu; }
-    bool takes_touch(float x, float y) const override { return hold_at(x, y).kind != Hold::None; }
+    bool takes_touch(float x, float y) const override { return hold_at(x, y).kind != Hold::None || map_live(x, y); }
 
     // A finger or the mouse's left button (ours; docs/formats/photo.md "Touch"): held on a round button, on the finder, or on the map
     // while the car or the camera is moved, this screen takes it; anything else is the pages' (app/menu_pointer.h).
@@ -128,9 +128,10 @@ public:
             break;
         default: return;
         }
+        if (!mouse && pinch_event(id, x, y, down, up || e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED)) return;
         Finger& f = finger_;
         if (down) {
-            if (f.down || f.up) return; // (one at a time)
+            if (f.down || f.up || pinch_.n) return; // (one at a time)
             const HoldAt h = hold_at(x, y);
             if (h.kind == Hold::None) return;
             f = {};
@@ -633,7 +634,7 @@ private:
     // ----- touch and the mouse (ours)
 
     static constexpr float kTapSlop = 8;  // UI units a tap may move
-    static constexpr float kReach = 36;   // UI units from where a hold started to the stick's full way
+    static constexpr float kReach = 72;   // UI units from where a hold started to the stick's full way
     static constexpr float kCarReach = 28; // map pixels round the car's mark a drag of the car starts in
     enum class Hold { None, Button, Finder, Map };
     struct HoldAt {
@@ -664,6 +665,48 @@ private:
         return {};
     }
 
+    // A press on the map, wherever the map is up (the pinch).
+    bool map_live(float x, float y) const {
+        return error_.empty() && rt_.photo && on_shoot_page_ && !rt_.photo->rendering && inside(map_rect_, x, y);
+    }
+
+    // Two fingers on the map: the length it shows over the fingers' spread, the map's own fingers given up. True when the event was
+    // the pinch's.
+    bool pinch_event(SDL_FingerID id, float x, float y, bool down, bool up) {
+        Pinch& p = pinch_;
+        int i = p.n > 0 && p.id[0] == id ? 0 : p.n > 1 && p.id[1] == id ? 1 : -1;
+        if (down) {
+            if (i >= 0 || p.n >= 2 || !map_live(x, y)) return false;
+            if (p.n == 1 && !p.live) return false; // (a finger let go of the map's pair still down)
+            i = p.n++;
+            p.id[i] = id, p.x[i] = x, p.y[i] = y;
+            if (i == 0) {
+                p.x0 = x, p.y0 = y, p.live = true;
+                return false; // (one finger: the map's or the pages')
+            }
+            p.on = true;
+            p.d0 = std::max(std::hypot(p.x[1] - p.x[0], p.y[1] - p.y[0]), 1.0f);
+            p.length0 = rt_.photo->camera.base_length;
+            if (finger_.down) finger_ = {}; // (no tap, no let go: the pinch is not a move)
+            claim_down_ = {p.x0, p.y0};
+            return true;
+        }
+        if (i < 0) return false;
+        p.x[i] = x, p.y[i] = y;
+        if (p.on && p.n == 2 && rt_.photo) {
+            const float d = std::max(std::hypot(p.x[1] - p.x[0], p.y[1] - p.y[0]), 1.0f);
+            rt_.photo->touch_length = p.length0 * p.d0 / d;
+        }
+        const bool was_on = p.on;
+        if (up) {
+            if (was_on) claim_up_ = {x, y};
+            if (i == 0) p.id[0] = p.id[1], p.x[0] = p.x[1], p.y[0] = p.y[1];
+            if (--p.n == 0) p = {};
+            else p.live = false;
+        }
+        return was_on;
+    }
+
     // The pages' share of the mouse and fingers: what this screen held is not theirs.
     void pointer_frame(App& app) {
         using Kind = gt3r::PointerInput::Action::Kind;
@@ -675,7 +718,7 @@ private:
             if (a.kind == Kind::Hover && finger_.down && finger_.mouse) continue;
             pages.push_back(a);
         }
-        if (!finger_.down && !finger_.up) claim_down_ = claim_up_ = {-1e9f, -1e9f};
+        if (!finger_.down && !finger_.up && !pinch_.on) claim_down_ = claim_up_ = {-1e9f, -1e9f};
         if (!error_.empty()) return;
         menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_);
     }
@@ -754,6 +797,13 @@ private:
     std::vector<Round> round_;
     bool on_shoot_page_ = false;
     Finger finger_;
+    struct Pinch {
+        int n = 0;            // fingers down on the map
+        bool on = false;      // two of them: the pinch
+        bool live = false;    // the first still down (a second may start the pinch)
+        SDL_FingerID id[2]{};
+        float x[2]{}, y[2]{}, x0 = 0, y0 = 0, d0 = 1, length0 = 0;
+    } pinch_;
     SDL_FPoint claim_down_{-1e9f, -1e9f}, claim_up_{-1e9f, -1e9f}; // the held press's ends (the pages do not get them)
     u32 touch_buttons_ = 0;
     std::array<float, 2> touch_stick_{};

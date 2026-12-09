@@ -34,6 +34,7 @@ PointerHit pointer_hit(Runtime& rt, const std::vector<DrawnBox>& drawn, float x,
 
 // A drag's progress along a list (pointer_drag).
 struct PointerDrag {
+    std::weak_ptr<LiveWidget> bar; // the bar it started on: its value follows the point
     std::weak_ptr<LiveWidget> box; // the list it started on (none: it moves nothing)
     std::weak_ptr<LiveWidget> pan; // else the scroll window (the map) it started in
     bool started = false;

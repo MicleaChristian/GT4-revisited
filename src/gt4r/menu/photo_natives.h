@@ -50,6 +50,7 @@ struct PhotoShoot {
     // Ours: a finger or the mouse on the map while the car or the camera is moved (photo::Pad::at, ::heading).
     std::optional<photo::Vec2> touch_at;
     std::optional<float> touch_heading;
+    std::optional<float> touch_length; // the map's length from a pinch (ours), for the next step
 };
 
 // A member of a PhotoMapWindow or PhotoRenderFace; null for another name.

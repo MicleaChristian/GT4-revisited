@@ -100,11 +100,14 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
 
 - The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch").
 - A round button (Pan, Roll, Orbit, Move, Climb) held: the focus on it and Cross held, the finger's way from where it went down
-  the left stick (its full way 36 UI units off); let go, Cross is let go.
+  the left stick (its full way 72 UI units off); let go, Cross is let go.
 - The finder held (no mode taken): L1 held, the pan, with the finger as the stick.
 - The map while the camera is moved: the camera's pointer under the finger; let go, Cross (put down where it may stand).
 - The map while the car is moved: a drag from the car's mark moves it under the finger; a press off the mark turns it to face
   the finger; a tap on the mark is Cross. Triangle (the on-screen button) takes either back.
+- Two fingers on the map, in any mode: a pinch. The map shows the length it showed when the second finger went down, times the
+  fingers' first spread over their spread now, kept to the slider's range (the slider follows). A finger held on the map before
+  the pinch is given up: no move, no Cross.
 
 ## The lens (0x36F480)
 

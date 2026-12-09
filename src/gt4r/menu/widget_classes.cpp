@@ -456,6 +456,44 @@ bool scale_bar_key_after(Runtime& rt, LiveWidget& w, Key k) {
     return popup && open;
 }
 
+bool bar_pointable(const LiveWidget& w) { return (w.is("SliderBar") || w.is("ScaleBar")) && (!bar_popup_mode(w) || popup_open(w)); }
+
+// The value under the point: where the pinch's middle would stand for it, over the bar's (or the open popup's) length.
+bool bar_point(Runtime& rt, LiveWidget& w, float x, float y) {
+    if (!bar_pointable(w)) return false;
+    bar_init(w);
+    const bool slider = w.is("SliderBar");
+    const bool along_x = slider ? w.data.number("direction") == 0 : w.data.number("horizontal") != 0;
+    const W popup = w.child("popup");
+    const LiveWidget& box = popup && popup_open(w) ? *popup : w;
+    const W pinch = popup ? popup->child("pinch") : w.child("pinch");
+    const Rect b = box.screen_rect();
+    float pw = 0;
+    if (pinch) {
+        const Rect p = pinch->screen_rect();
+        pw = along_x ? p.w : p.h;
+    }
+    const float room = (along_x ? b.w : b.h) - pw;
+    if (room <= 1) return false;
+    const float f = std::clamp(((along_x ? x - b.x : y - b.y) - pw / 2) / room, 0.0f, 1.0f);
+    const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", slider ? 1 : 100);
+    const float lo = bar_num(w, "min", 0), hi = std::max(lo, bar_num(w, "max", slider ? 1 : 100));
+    float v = dmin + f * (dmax - dmin);
+    if (slider) {
+        const int i = std::clamp(int(std::lround(v)), int(lo), int(hi));
+        if (i == w.index()) return false;
+        bar_seti(w, "index", i);
+        slider_notify(rt, w, true);
+        return true;
+    }
+    if (const float step = bar_num(w, "step", 1); step > 0) v = lo + std::round((v - lo) / step) * step;
+    v = std::clamp(v, lo, hi);
+    if (v == bar_num(w, "value", 0)) return false;
+    bar_set(w, "value", v), bar_set(w, "repeat_start", v);
+    scale_value_notify(rt, w), scale_step_notify(rt, w);
+    return true;
+}
+
 namespace {
 
 // ---- the list box (mListBox, 0x2AEA98 on; docs/formats/menu.md "ListBox") --------------------

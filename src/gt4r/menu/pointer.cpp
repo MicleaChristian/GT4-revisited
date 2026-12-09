@@ -345,27 +345,16 @@ bool pointer_tap(Runtime& rt, const std::vector<DrawnBox>& drawn, float x, float
     }
     if (h.kind == PointerHit::Kind::Arrow) return step_list(rt, h.box, h.row), true;
     if (!is_focus(rt, h)) {
-        if (h.kind == PointerHit::Kind::Widget) focus_on(rt, h.widget);
-        else choose_row(rt, h);
+        if (h.kind == PointerHit::Kind::Widget) {
+            focus_on(rt, h.widget);
+            if (bar_pointable(*h.widget)) bar_point(rt, *h.widget, x, y); // (a bar: the value under the tap too)
+        } else choose_row(rt, h);
         return true;
     }
-    // On what has the focus: a bar moves toward the tap (its keys along it) while its value changes by them, else Accept.
-    const LiveWidget& w = *h.widget;
-    if (h.kind == PointerHit::Kind::Widget && (w.is("SliderBar") || w.is("ScaleBar"))) {
-        const bool popup_mode = w.is("SliderBar") ? w.data.number("popup") != 0 : w.child("popup") != nullptr;
-        if (!popup_mode || popup_open(w)) {
-            const bool along_x = w.is("SliderBar") ? w.data.number("direction") == 0 : w.data.number("horizontal") != 0;
-            const W popup = popup_mode ? w.child("popup") : nullptr;
-            const W pinch = popup ? popup->child("pinch") : w.child("pinch");
-            const Rect at = pinch ? pinch->screen_rect() : w.screen_rect();
-            const float mid = along_x ? at.x + at.w / 2 : at.y + at.h / 2, p = along_x ? x : y;
-            const float half = std::max(along_x ? at.w / 2 : at.h / 2, 4.0f);
-            if (std::fabs(p - mid) > half) {
-                rt.key(along_x ? (p < mid ? Key::Left : Key::Right) : (p < mid ? Key::Up : Key::Down));
-                return true;
-            }
-            if (!popup_mode) return true; // (on the pinch: nothing to move)
-        }
+    // On what has the focus: a bar takes the value under the tap while its value changes by its keys, else Accept.
+    if (h.kind == PointerHit::Kind::Widget && bar_pointable(*h.widget)) {
+        bar_point(rt, *h.widget, x, y);
+        return true;
     }
     rt.key(Key::Accept);
     return true;
@@ -384,10 +373,23 @@ bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& 
     if (!drag.started) {
         drag = {};
         drag.started = true;
-        if (taking(rt)) drag.box = list_at(rt, drawn, x0, y0, false);
+        if (taking(rt)) {
+            // A bar: the value follows the finger.
+            const PointerHit h = pointer_hit(rt, drawn, x0, y0);
+            if (h.kind == PointerHit::Kind::Widget && (h.widget->is("SliderBar") || h.widget->is("ScaleBar"))) {
+                if (!is_focus(rt, h)) focus_on(rt, h.widget);
+                if (bar_pointable(*h.widget)) drag.bar = h.widget;
+            }
+        }
+        if (taking(rt) && !drag.bar.lock()) drag.box = list_at(rt, drawn, x0, y0, false);
         if (taking(rt) && !drag.box.lock()) drag.pan = scroll_window_at(rt, drawn, x0, y0);
         drag.left = 0;
         drag.x = x0, drag.y = y0;
+    }
+    if (const W bar = drag.bar.lock()) {
+        if (taking(rt) && bar_pointable(*bar)) bar_point(rt, *bar, x, y);
+        if (end) drag = {};
+        return true;
     }
     const W box = drag.box.lock();
     bool used = false;
