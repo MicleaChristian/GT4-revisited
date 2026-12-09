@@ -56,6 +56,7 @@ private:
     std::vector<ModEventSeries> series_;
     std::vector<ModEventStatus> statuses_;
     std::vector<std::pair<u32, Bytes>> rows_;
+    std::vector<std::pair<u32, Bytes>> allow_rows_;
     std::vector<std::pair<std::string, u32>> labels_;
     std::map<u32, Bytes> pools_;
 };

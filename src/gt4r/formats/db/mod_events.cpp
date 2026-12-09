@@ -70,9 +70,10 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
     const Labels* courses = db.labels("COURSE");
     const Labels* cars = db.labels("GENERIC_CAR");
     const Table* race_table = db.table("RACE");
+    const Table* allow_table = db.table("ALLOW_ENTRY");
     const Table* enemies = db.table("ENEMY_CARS");
     if (!races || !courses || !race_table) return out;
-    std::set<u32> taken;
+    std::set<u32> taken, allow_taken;
     for (size_t at = 0; at < list.size();) {
         size_t end = list.find('\n', at);
         if (end == std::string_view::npos) end = list.size();
@@ -148,6 +149,30 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         s.picture = resolve_mod_asset(file, def->picture);
         s.icon = resolve_mod_asset(file, def->icon);
         s.flyer_disc = league_standin_flyer(def->league);
+        // Optional [entry] allowed = car1, car2, ... -> ALLOW_ENTRY row.
+        u32 allow_id = 0xFFFFFFFFu;
+        if (!def->allowed.empty() && allow_table && cars) {
+            Bytes arow(allow_table->row_size(), 0xFF);
+            size_t n = 0;
+            for (const std::string& label : def->allowed) {
+                if ((n + 1) * 8 > arow.size()) break;
+                const std::optional<u32> cid = cars->id(label);
+                if (!cid) {
+                    st.warnings.push_back("allowed car not found: " + label);
+                    continue;
+                }
+                put32(arow, n * 8, *cid);
+                put32(arow, n * 8 + 4, 0);
+                ++n;
+            }
+            if (n > 0) {
+                allow_id = mod_row_id(st.series, "ALLOW_ENTRY", 0);
+                while (allow_taken.count(allow_id) || !allow_table->row(allow_id).empty())
+                    allow_id = 0x40000000u | ((allow_id + 1) & 0x3FFFFFFFu);
+                allow_taken.insert(allow_id);
+                out.allow_rows_.emplace_back(allow_id, std::move(arow));
+            }
+        }
         auto make_row = [&](const gt3r::data::ModEventRace& r, std::string* why) -> std::optional<Bytes> {
             const std::optional<u32> course = courses->id(r.course);
             if (!course) {
@@ -156,11 +181,15 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             }
             Bytes row(base_row.begin(), base_row.end());
             put32(row, 0x00, *course), put32(row, 0x04, kCourseTable);
+            put32(row, 0x08, allow_id), put32(row, 0x0C, allow_id == 0xFFFFFFFFu ? 0xFFFFFFFFu : 0);
             for (size_t k = 0; k < 6; ++k) put16(row, 0x20 + 2 * k, std::min<u32>(def->prizes[k] / 100, 0xFFFF));
             put16(row, 0x2C, s.championship ? std::min<u32>(def->bonus / 100, 0x7FFF) : 0);
             row[0x3E] = u8(std::min<size_t>(kMaxGrid, r.cars > 0 ? size_t(r.cars) + 1 : kMaxGrid));
             row[0x43] = u8(std::clamp(r.laps, 1, 99));
             row[0x45] = u8(std::clamp(def->license, 0, 6));
+            row[0x46] = u8(std::clamp(def->drivetrain, 0, 5));
+            row[0x48] = u8(std::clamp(def->aspiration, 0, 2));
+            row[0x49] = def->car_class == 3 ? 1 : def->car_class == 1 ? 2 : 0;
             return row;
         };
         auto add = [&](const std::string& code, const Bytes& row) -> bool {
@@ -212,13 +241,15 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         out.statuses_.push_back(std::move(st));
     }
     std::sort(out.rows_.begin(), out.rows_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::sort(out.allow_rows_.begin(), out.allow_rows_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     return out;
 }
 
 void ModEvents::extend(const std::string& table, Table& t) const {
-    if (table != "RACE" || rows_.empty()) return;
+    const auto* src = table == "RACE" ? &rows_ : table == "ALLOW_ENTRY" ? &allow_rows_ : nullptr;
+    if (!src || src->empty()) return;
     std::vector<std::pair<u32, Bytes>> add;
-    for (const auto& [id, row] : rows_)
+    for (const auto& [id, row] : *src)
         if (row.size() == t.row_size() && t.row(id).empty()) add.emplace_back(id, row);
     if (!add.empty()) t.add_rows(std::move(add));
 }
