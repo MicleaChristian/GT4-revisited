@@ -254,6 +254,7 @@ const ModMakers& SpecDb::mod_makers() {
 }
 
 std::optional<ModPicture> SpecDb::mod_picture(std::string_view path) {
+    if (const std::optional<ModPicture> p = mod_events().picture(path)) return p;
     if (const std::optional<ModCars::Picture> p = mod_cars().picture(path)) return ModPicture{p->disc, p->png};
     if (const std::optional<ModCars::Picture> p = mod_makers().picture(path)) return ModPicture{p->disc, p->png};
     return mod_wheels().picture(path);

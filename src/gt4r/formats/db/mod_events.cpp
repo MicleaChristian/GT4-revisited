@@ -31,12 +31,35 @@ std::string slug(std::string s) {
     return s;
 }
 
-std::string series_stem(const std::string& mod, const std::string& id) {
-    std::string s = "x_" + slug(mod) + "_" + slug(id);
-    if (s.size() <= kMaxSeriesStem) return s;
-    char tail[16];
-    std::snprintf(tail, sizeof tail, "_%07x", mod_row_id(s, "SERIES", 0) & 0x0FFFFFFFu);
-    return s.substr(0, kMaxSeriesStem - 8) + tail;
+const char* league_prefix(const std::string& league) {
+    if (league.find("professional") != std::string::npos) return "pr";
+    if (league.find("extreme") != std::string::npos) return "ex";
+    return "am";
+}
+
+const char* league_standin_flyer(const std::string& league) {
+    if (league.find("professional") != std::string::npos) return "piece/event_flyer/pr_clubman.img";
+    if (league.find("extreme") != std::string::npos) return "piece/event_flyer/ex_gtallstar.img";
+    return "piece/event_flyer/am_sunday.img";
+}
+
+std::string resolve_mod_asset(const std::string& ini_file, const std::string& rel) {
+    if (rel.empty()) return {};
+    if (rel[0] == '/' || (rel.size() > 1 && rel[1] == ':')) return rel;
+    return mod_folder_of(ini_file, "events") + rel;
+}
+
+std::string series_stem(const std::string& league, const std::string& mod, const std::string& id) {
+    // Prefix with the league's two-letter code ("am", "pr", "ex") so EventCourseRoot enables FG1 (flyer + title + info).
+    std::string s = std::string(league_prefix(league)) + "_x_" + slug(mod) + "_" + slug(id);
+    if (s.size() > kMaxSeriesStem) {
+        char tail[16];
+        std::snprintf(tail, sizeof tail, "_%07x", mod_row_id(s, "SERIES", 0) & 0x0FFFFFFFu);
+        s = s.substr(0, kMaxSeriesStem - 8) + tail;
+    }
+    // Avoid trailing "_e", "_n", "_h" which getEventNameByRaceCodeForTitle strips.
+    if (s.size() >= 2 && s[s.size() - 2] == '_' && (s.back() == 'e' || s.back() == 'n' || s.back() == 'h')) s.back() = 'x';
+    return s;
 }
 
 } // namespace
@@ -63,7 +86,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         st.mod = mod, st.file = file;
         const size_t slash = mod_file_name_at(file), dot = file.rfind(".ini");
         const std::string id = file.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
-        st.series = series_stem(mod, id);
         auto fail = [&](const std::string& why) {
             st.error = why;
             out.statuses_.push_back(st);
@@ -80,6 +102,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail(error);
             continue;
         }
+        st.series = series_stem(def->league, mod, id);
         // The base race: the file's, else the Sunday Cup's first.
         std::optional<u32> base = races->id(def->base);
         if (!base) base = races->id("am_sunday_0001");
@@ -122,6 +145,9 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         ModEventSeries s;
         s.series = st.series, s.mod = mod, s.title = def->title.empty() ? id : def->title, s.description = def->description;
         s.league = def->league, s.championship = def->championship;
+        s.picture = resolve_mod_asset(file, def->picture);
+        s.icon = resolve_mod_asset(file, def->icon);
+        s.flyer_disc = league_standin_flyer(def->league);
         auto make_row = [&](const gt3r::data::ModEventRace& r, std::string* why) -> std::optional<Bytes> {
             const std::optional<u32> course = courses->id(r.course);
             if (!course) {
@@ -207,6 +233,15 @@ std::optional<Bytes> ModEvents::race_file(u32 race_row) const {
     const auto it = pools_.find(race_row);
     if (it == pools_.end()) return std::nullopt;
     return it->second;
+}
+
+std::optional<ModPicture> ModEvents::picture(std::string_view path) const {
+    while (!path.empty() && path.front() == '/') path.remove_prefix(1);
+    for (const ModEventSeries& s : series_) {
+        if (path == "piece/event_flyer/" + s.series + ".img") return ModPicture{s.flyer_disc, s.picture};
+        if (!s.icon.empty() && path == "image/gtmode/event/ticket/" + s.series + ".png") return ModPicture{"", s.icon};
+    }
+    return std::nullopt;
 }
 
 } // namespace gt4r::db

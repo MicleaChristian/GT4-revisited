@@ -821,6 +821,8 @@ TEST(disc_mod_event_two_race_championship) {
         std::ofstream out(ini);
         out << "[event]\n"
                "title = Street Touring Car Cup\n"
+               "description = Custom 2-race street championship.\n"
+               "picture = banner.png\n"
                "league = r/beginner/beginner\n"
                "championship = yes\n"
                "prizes = 12000, 8000, 5000, 3000, 2000, 1000\n"
@@ -850,36 +852,36 @@ TEST(disc_mod_event_two_race_championship) {
         menu::GameState& g = f.rt->game();
         script::Vm& vm = f.rt->vm();
         // A stale suspended code (e.g. from an uninstalled or edited mod event) clears itself cleanly.
-        g.series = {"x_copa_calle_copa_calle_0500", 2, 5, {}};
+        g.series = {"am_x_copa_calle_copa_calle_0500", 2, 5, {}};
         g.suspend_series(true);
         CHECK(vm.call(vm.attribute(vm.lookup("game"), "isSuspended"), {}).i == 0 && !g.suspended && g.series.label.empty());
 
         const Value is_champ = vm.lookup("GTmodeProject::isChampionship");
         const Value subs_fn = vm.lookup("GTmodeProject::extractSubRaceCode");
-        const Value code_val[1] = {Value::string("x_copa_calle_copa_calle_0200")};
+        const Value code_val[1] = {Value::string("am_x_copa_calle_copa_calle_0200")};
         CHECK(vm.call(is_champ, code_val).truthy());
         const Value subs = vm.call(subs_fn, code_val);
-        CHECK(subs.items() && subs.items()->size() == 2 && (*subs.items())[0].as_string() == "x_copa_calle_copa_calle_0201" &&
-              (*subs.items())[1].as_string() == "x_copa_calle_copa_calle_0202");
+        CHECK(subs.items() && subs.items()->size() == 2 && (*subs.items())[0].as_string() == "am_x_copa_calle_copa_calle_0201" &&
+              (*subs.items())[1].as_string() == "am_x_copa_calle_copa_calle_0202");
 
         // Run the 2-race championship to completion and verify GrandPrize + clean close.
-        g.major_menu_project = "gtmode", g.race.race = "x_copa_calle_copa_calle_0200";
+        g.major_menu_project = "gtmode", g.race.race = "am_x_copa_calle_copa_calle_0200";
         menu::RaceRequest request = g.race;
-        request.sequence = "championship", request.race = "x_copa_calle_copa_calle_0200", request.car = g.garage[0].car, request.garage_slot = 0;
+        request.sequence = "championship", request.race = "am_x_copa_calle_copa_calle_0200", request.car = g.garage[0].car, request.garage_slot = 0;
         g.next_sequence = "championship", g.sequence_asked = true;
         f.rt->finish();
-        CHECK(g.series.label == "x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
+        CHECK(g.series.label == "am_x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
         Sequence q(f, request);
         const s64 money = g.money;
         int prize_pages_last = 0;
         for (int k = 1; k <= 2; ++k) {
-            q.request.race = "x_copa_calle_copa_calle_020" + std::to_string(k);
+            q.request.race = "am_x_copa_calle_copa_calle_020" + std::to_string(k);
             q.fill();
             q.work().set("SessionNumber", g.series.races_run);
             q.work().set("IsFinalSession", g.series.race_count > 0 && g.series.races_run + 1 >= g.series.race_count ? 1 : 0);
             CHECK(q.menus({menu::Key::Accept}) == "COMMAND_START");
             menu::RaceResult r = q.result(0);
-            r.kind = menu::RaceResult::Kind::Championship, r.series = "x_copa_calle_copa_calle_0200";
+            r.kind = menu::RaceResult::Kind::Championship, r.series = "am_x_copa_calle_copa_calle_0200";
             const s64 paid = q.ran(r);
             CHECK(paid == 12000 && g.series.races_run == k && g.series.race_count == 2);
             if (k == 1) CHECK(q.work().get("GrandPrize") == 0);
@@ -912,19 +914,19 @@ TEST(disc_mod_event_two_race_championship) {
 
         // Re-launching the championship starts cleanly at race 1 (not a non-existent race 3), and suspending after race 1
         // resumes on race 2's course (`mini`), not race 1's (`tsukuba`).
-        g.major_menu_project = "gtmode", g.major_menu_page.clear(), g.race.race = "x_copa_calle_copa_calle_0200";
+        g.major_menu_project = "gtmode", g.major_menu_page.clear(), g.race.race = "am_x_copa_calle_copa_calle_0200";
         vm.call(vm.attribute(vm.lookup("game"), "saveMenuStack"), {});
         g.next_sequence = "championship", g.sequence_asked = true;
         f.rt->finish();
-        CHECK(g.series.label == "x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
+        CHECK(g.series.label == "am_x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
         Sequence q2(f, request);
-        q2.request.race = "x_copa_calle_copa_calle_0201";
+        q2.request.race = "am_x_copa_calle_copa_calle_0201";
         q2.fill();
         q2.work().set("SessionNumber", g.series.races_run);
         q2.work().set("IsFinalSession", 0);
         CHECK(q2.menus({menu::Key::Accept}) == "COMMAND_START" && f.clean());
         menu::RaceResult r1 = q2.result(0);
-        r1.kind = menu::RaceResult::Kind::Championship, r1.series = "x_copa_calle_copa_calle_0200";
+        r1.kind = menu::RaceResult::Kind::Championship, r1.series = "am_x_copa_calle_copa_calle_0200";
         q2.ran(r1);
         g.suspend_series(true);
         CHECK(q2.leave() && f.page() == "TopRoot" && vm.call(vm.attribute(vm.lookup("game"), "isSuspended"), {}).i == 1);

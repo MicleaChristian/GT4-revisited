@@ -30,6 +30,8 @@ struct ModEventSeries {
     std::string series, mod, title, description;
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
     std::string item;                // the code the league's list gets: the championship's, else the first race's
+    std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
+    std::string flyer_disc;          // stand-in disc flyer ("piece/event_flyer/am_sunday.img") for size and fallback
     std::vector<std::string> races;  // the race codes, in order
     bool championship = false;
     u32 fee = 0;
@@ -48,6 +50,7 @@ public:
     void extend(const std::string& table, Table& t) const;
     void extend(const std::string& table, Labels& l) const;
     std::optional<Bytes> race_file(u32 race_row) const;
+    std::optional<ModPicture> picture(std::string_view path) const;
 
 private:
     std::vector<ModEventSeries> series_;

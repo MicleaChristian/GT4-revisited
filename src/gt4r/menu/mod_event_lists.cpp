@@ -38,7 +38,10 @@ void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
     Database& d = n.db();
     if (!d.db || d.db->prologue() || !d.rt) return;
     Runtime& rt = *d.rt;
-    for (const db::ModEventSeries& s : d.db->mod_events().series()) rt.add_text("EventName", s.series, s.title);
+    for (const db::ModEventSeries& s : d.db->mod_events().series()) {
+        rt.add_text("EventName", s.series, s.title);
+        if (!s.description.empty()) rt.add_text("EventInfo", s.series, s.description);
+    }
     const Value info = rt.vm().lookup("GTmodeProject::EventInfo");
     const Value all = rt.vm().lookup("GTmodeProject::EventData::AllEvents");
     if (info.is_nil() || all.is_nil()) return; // (Gran Turismo mode's script has not made its events yet)
