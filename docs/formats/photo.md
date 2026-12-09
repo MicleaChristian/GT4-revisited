@@ -100,7 +100,7 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
 
 - The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch").
 - A round button (Pan, Roll, Orbit, Move, Climb) held: the focus on it and Cross held, the finger's way from where it went down
-  the left stick (its full way 72 UI units off); let go, Cross is let go.
+  the left stick (its full way 144 UI units off); let go, Cross is let go.
 - The shutter (Shoot) held: the focus on it and Cross held, without the stick; let go, Cross is let go (its release).
 - The finder held (no mode taken): L1 held, the pan, with the finger as the stick.
 - The map while the camera is moved: the camera's pointer under the finger; let go, Cross (put down where it may stand).

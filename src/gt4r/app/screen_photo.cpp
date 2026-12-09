@@ -135,7 +135,7 @@ public:
         if (!mouse && pinch_event(id, x, y, down, up || e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED)) return;
         Finger& f = finger_;
         if (down) {
-            if (f.down || f.up || pinch_.n) return; // (one at a time)
+            if (f.down || f.up || pinch_.on) return; // (one at a time; none while a pinch's fingers are down)
             const HoldAt h = hold_at(x, y);
             if (h.kind == Hold::None) return;
             f = {};
@@ -645,7 +645,7 @@ private:
     // ----- touch and the mouse (ours)
 
     static constexpr float kTapSlop = 8;  // UI units a tap may move
-    static constexpr float kReach = 72;   // UI units from where a hold started to the stick's full way
+    static constexpr float kReach = 144;   // UI units from where a hold started to the stick's full way
     static constexpr float kCarReach = 28; // map pixels round the car's mark a drag of the car starts in
     enum class Hold { None, Button, Finder, Map };
     struct HoldAt {
@@ -731,9 +731,7 @@ private:
         }
         if (!finger_.down && !finger_.up && !pinch_.on) claim_down_ = claim_up_ = {-1e9f, -1e9f};
         if (!error_.empty()) return;
-        const App::PointerPress& press = app.pointer_press();
-        const bool held_here = press.down && near(claim_down_, press.sx, press.sy);
-        menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_, held_here ? nullptr : &press);
+        menu_pointer_actions(pages, rt_, boxes_, pointer_drag_, page_x_, page_scale_);
     }
 
     // The held finger as the pad: a round button Cross held on it with the left stick, the finder L1 held with it (the pan), the

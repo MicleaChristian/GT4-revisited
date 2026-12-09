@@ -381,21 +381,20 @@ bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& 
     if (!drag.started) {
         drag = {};
         drag.started = true;
-        // On a bar a drag moves nothing (a press held still sets it, pointer_hold).
+        // A bar: the focus there and, while its keys move it, the value following the point.
         if (taking(rt)) {
             const PointerHit h = pointer_hit(rt, drawn, x0, y0);
             if (h.kind == PointerHit::Kind::Widget && (h.widget->is("SliderBar") || h.widget->is("ScaleBar"))) {
-                if (end) drag = {};
-                return true;
+                if (!is_focus(rt, h)) focus_on(rt, h.widget);
+                drag.bar = h.widget, drag.on_bar = true;
             }
         }
-        if (taking(rt)) drag.box = list_at(rt, drawn, x0, y0, false);
-        if (taking(rt) && !drag.box.lock()) drag.pan = scroll_window_at(rt, drawn, x0, y0);
+        if (taking(rt) && !drag.on_bar) drag.box = list_at(rt, drawn, x0, y0, false);
+        if (taking(rt) && !drag.on_bar && !drag.box.lock()) drag.pan = scroll_window_at(rt, drawn, x0, y0);
         drag.left = 0;
         drag.x = x0, drag.y = y0;
     }
-    if (drag.held) {
-        // A hold's bar: the value follows the point.
+    if (drag.on_bar) {
         if (const W bar = drag.bar.lock(); bar && taking(rt) && bar_pointable(*bar)) bar_point(rt, *bar, x, y);
         if (end) drag = {};
         return true;
@@ -424,26 +423,6 @@ bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& 
     drag.x = x, drag.y = y;
     if (end) drag = {};
     return used;
-}
-
-bool pointer_hold(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& drag, float x0, float y0, float x, float y) {
-    if (drag.started) {
-        if (!drag.held) return false; // (a drag of its own)
-        if (const W bar = drag.bar.lock(); bar && taking(rt) && bar_pointable(*bar)) bar_point(rt, *bar, x, y);
-        return true;
-    }
-    if (drag.hold_tried || !taking(rt)) return false;
-    drag.hold_tried = true;
-    const PointerHit h = pointer_hit(rt, drawn, x0, y0);
-    if (h.kind != PointerHit::Kind::Widget || !(h.widget->is("SliderBar") || h.widget->is("ScaleBar"))) return false;
-    if (!is_focus(rt, h)) focus_on(rt, h.widget);
-    if (!bar_pointable(*h.widget)) return false;
-    drag = {};
-    drag.started = drag.held = drag.hold_tried = true;
-    drag.bar = h.widget;
-    drag.x = x, drag.y = y;
-    bar_point(rt, *h.widget, x, y);
-    return true;
 }
 
 void pointer_back(Runtime& rt) {

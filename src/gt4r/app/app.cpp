@@ -975,16 +975,7 @@ SDL_AppResult App::event(const SDL_Event& e) {
     static const std::vector<gt3r::UiRect> kNone;
     if (touch_ui_ && !screen_takes_touch(local) && touch_.event(local, ui_ ? ui_->touch_first() : kNone))
         return SDL_APP_CONTINUE; // a finger on the on-screen controls
-    if (!scripted_) {
-        pointer_.event(local); // (a scripted run's mouse is its script's)
-        using PK = gt3r::PointerEvent::Kind;
-        const gt3r::PointerEvent pe = gt3r::pointer_event(local);
-        if (pe.kind == PK::Down && !press_.down) press_ = {true, pe.id, SDL_GetTicks(), pe.x, pe.y, pe.x, pe.y};
-        else if (press_.down && pe.id == press_.id && (pe.kind == PK::Move || pe.kind == PK::Up)) {
-            press_.x = pe.x, press_.y = pe.y;
-            if (pe.kind == PK::Up) press_.down = false;
-        }
-    }
+    if (!scripted_) pointer_.event(local); // (a scripted run's mouse is its script's)
     if (!screens_.empty()) screens_.back()->on_event(*this, local);
     return SDL_APP_CONTINUE;
 }

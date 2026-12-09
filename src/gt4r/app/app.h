@@ -179,13 +179,6 @@ public:
 
     // What the mouse did since the last frame (UI units), for the page on top.
     const std::vector<gt3r::PointerInput::Action>& pointer() const { return pointer_actions_; }
-    // The press held now (the first pointer, UI units; since: SDL_GetTicks when it went down), for a press held still.
-    struct PointerPress {
-        bool down = false;
-        u64 id = 0, since = 0;
-        float sx = 0, sy = 0, x = 0, y = 0;
-    };
-    const PointerPress& pointer_press() const { return press_; }
     bool mouse_at(float& x, float& y) const { return !cursor_hidden_ && pointer_.hover_pos(x, y); }
     SDL_Window* window() { return window_; }
     bool touch_ui() const { return touch_ui_; } // phones and tablets: a touch screen, the on-screen controls
@@ -358,7 +351,6 @@ private:
     Uint64 mouse_used_ns_ = 0;
     bool cursor_hidden_ = false, screenshot_wanted_ = false;
     gt3r::PointerInput pointer_;
-    PointerPress press_;
     std::vector<gt3r::PointerInput::Action> pointer_actions_, scripted_pointer_;
     std::string dropped_mod_;
     // Phones and tablets (and GT4R_TOUCH=1 on a computer, for pictures): the on-screen controls, the display's cutout.
