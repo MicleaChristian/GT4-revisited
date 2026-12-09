@@ -752,7 +752,6 @@ private:
                 const bool focused = page && page->focus.lock().get() == f.button;
                 menu::pointer_tap(rt_, boxes_, (f.x0 - page_x_) / page_scale_, f.y0 / page_scale_);
                 if (!focused) rt_.key(menu::Key::Accept);
-                if (shutter(f)) tap_cross_ = true; // (the shutter: Cross pressed and let go at once)
             } else if (f.hold == Hold::Finder) {
                 rt_.key(menu::Key::L1);
             } else if (f.hold == Hold::Map && s->mode == photo::Mode::Car) {
@@ -764,7 +763,8 @@ private:
         const float sx = std::clamp((f.x - f.x0) / kReach, -1.0f, 1.0f), sy = std::clamp((f.y - f.y0) / kReach, -1.0f, 1.0f);
         switch (f.hold) {
         case Hold::Button:
-            if (!shutter(f)) touch_buttons_ |= menu::Runtime::Pad::kCross, touch_stick_ = {sx, sy};
+            touch_buttons_ |= menu::Runtime::Pad::kCross;
+            if (!shutter(f)) touch_stick_ = {sx, sy}; // (the shutter: Cross alone, the photo taken as it is let go)
             break;
         case Hold::Finder: touch_buttons_ |= menu::Runtime::Pad::kL1, touch_stick_ = {sx, sy}; break;
         case Hold::Map: map_touch(*s, f); break;
