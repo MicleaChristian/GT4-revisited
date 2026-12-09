@@ -301,27 +301,25 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     }
 
     // ---- The race record: a word a race (save.md "Records").
-    auto race_unit = [s](int unit) {
+    auto race_unit = [s](u32* w) {
         auto u = std::make_shared<Object>("MRaceRecordUnit");
-        auto owned = unit < 0 ? std::make_shared<u32>(0xFFF0u) : nullptr;
-        u32* w = owned ? owned.get() : &s->race_units[size_t(unit)];
-        auto bits = [w, owned](int at) {
-            return std::make_pair([w, owned, at] { return text(kResults[(*w >> at) & 15]); },
-                                  [w, owned, at](const Value& v) { *w = (*w & ~(15u << at)) | u32(result_number(v)) << at; });
+        auto bits = [w](int at) {
+            return std::make_pair([w, at] { return text(kResults[(*w >> at) & 15]); },
+                                  [w, at](const Value& v) { *w = (*w & ~(15u << at)) | u32(result_number(v)) << at; });
         };
-        u->property("type", [w, owned] { return (*w & 15) < 4 ? text(kUnitTypes[*w & 15]) : text(""); }, [w, owned](const Value& v) {
+        u->property("type", [w] { return (*w & 15) < 4 ? text(kUnitTypes[*w & 15]) : text(""); }, [w](const Value& v) {
             *w = (*w & ~15u) | u32(unit_type(v.is_nil() ? std::string() : v.to_string()) & 15);
         });
         for (const auto& [name, at] : {std::pair<const char*, int>{"result", 4}, {"present_result", 8}, {"spot_result", 12}}) {
             auto [get, set] = bits(at);
             u->property(name, get, set);
         }
-        u->method("refreshResult", [w, owned](Vm&, const Value&, Args) {
+        u->method("refreshResult", [w](Vm&, const Value&, Args) {
             *w |= 15u << 12;
             return Value{};
         });
         // update(type, result) (0x430A58): the first run sets the type; a better result is kept.
-        u->method("update", [w, owned](Vm&, const Value&, Args a) {
+        u->method("update", [w](Vm&, const Value&, Args a) {
             const u32 t = u32(unit_type(arg_text(a, 0)) & 15), r = u32(result_number(a.size() > 1 ? a[1] : Value{}));
             const u32 have = *w & 15;
             if (have == 0) {
@@ -336,8 +334,8 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
             }
             return number(0);
         });
-        u->property("best_score", [w, owned] { return number(s32((*w >> 16) & 0xFF)); });
-        u->method("updateBestScore", [w, owned](Vm&, const Value&, Args a) {
+        u->property("best_score", [w] { return number(s32((*w >> 16) & 0xFF)); });
+        u->method("updateBestScore", [w](Vm&, const Value&, Args a) {
             const u32 v = u32(std::clamp(arg_int(a, 0), 0, 255));
             if (((*w >> 16) & 0xFF) < v) *w = (*w & ~(0xFFu << 16)) | v << 16;
             return Value{};
@@ -345,11 +343,12 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
         return object_value(u);
     };
     auto race_record = std::make_shared<Object>("MRaceRecord");
-    race_record->method("getUnit", [db, race_unit](Vm&, const Value&, Args a) {
+    race_record->method("getUnit", [s, db, race_unit](Vm&, const Value&, Args a) {
         const std::string label = arg_text(a, 0);
         const int unit = db().race_unit(label);
-        if (unit >= 0) return race_unit(unit);
-        return !db().row("RACE", label).empty() ? race_unit(-1) : Value{};
+        if (unit >= 0) return race_unit(&s->race_units[size_t(unit)]);
+        if (!db().row("RACE", label).empty()) return race_unit(&s->mod_race_units.emplace(label, 0xFFF0u).first->second);
+        return Value{};
     });
     // The license predicates: tests 1 .. 16 (or 15) of a category ("l0b", ...), each by a rule.
     auto all = [s, db](const std::string& cat, int last, auto rule) { return all_tests(db(), *s, cat, last, rule); };
