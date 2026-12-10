@@ -353,10 +353,10 @@ what the 34 projects' scripts call:
 | `load([group])` | 10 (`"ARCADE"` once) | stops the music; with a group's name (any case) reads its bank; the default `"midi"` names no group |
 | `unload()` | 10 | stops the music |
 | `startMusic(group)` | 0 | stops, then starts the group |
-| `keepMusic(group)` | 3: `"ARCADE"`, `"POWERSPEED"`, `"RACE"` | starts the group unless it is the one playing; `"keep"` does nothing |
+| `keepMusic(group)` | 3: `"ARCADE"`, `"POWERSPEED"`, `"RACE"` | starts the group unless it is the one playing; `"keep"` does nothing; `""` stops sequenced music (remembering the next piece) without stopping an active stream (0x461928 → 0x4616A0) |
 | `stopMusic()` | 0 | |
 | `fadeOutMusic([seconds = 1])` | 3 | the sequence's volume falls by 1 / (seconds x 60) an update, then it stops |
-| `fadeInMusic(group, [seconds = 1])` | 0 | as `keepMusic`, then raises the sequence's volume toward full from where it is: a sequence just started is at full already |
+| `fadeInMusic(group, [seconds = 1])` | 0 | as `keepMusic` (including `""` stopping sequenced music), then raises the sequence's volume toward full from where it is: a sequence just started is at full already |
 | `startStream(kind, code)` | 5 | stops what the music plays, a sequence too (the sequenced music and the streams are one player: 0x2C3B60, Prologue's 0x23FAC0; a car bought plays `get_car` with the map's music stopped, and the map comes back at its next piece), then `kind` `"pcm"`: a piece of the streamed group `code` drawn at random; `"narration"`: `narration/<region>/<code>.ads`, Prologue's the file its `narration.inf` names for the code |
 | `startStreamEx(kind, code, [number = -1, [repeat = 0, [volume = 1]]])` | 15 | as `startStream`; `number`: the piece (mod the group's count), -1 at random; with 0x1000 added, the file named `i_<file>` |
 | `stopStream()`, `pauseStream(flag)`, `isPlayingStream()` | 107, 4, 2 | |
@@ -376,16 +376,19 @@ sound.play("ok");                 // sound.play(name)
 sound.load("ARCADE");             // sound.load(group) / sound.unload()
 sound.keep_music("ARCADE");       // keepMusic; start_music, stop_music, fade_out_music(seconds),
                                   // fade_in_music(group, seconds)
-sound.keep_music(root.text("bgm", "keep"));   // a page opening: its root window's music
+sound.keep_music(root.text("bgm"));           // a page opening: its root window's music ("" stops)
 sound.start_stream("pcm", "get_car", number, repeat, volume);   // startStream / startStreamEx
 sound.stop_stream(); sound.pause_stream(true); sound.is_playing_stream();
 ```
 
 **Which music a page plays** [F] [P]. A page's root window in the layout (`.mproject`) names
-it: `bgm string {"MAP"}` is a group of the sequenced music (any case) or `"keep"`. The root
-window's own code (`mRootWindow`, 0x234D60) hands that string to the same routine as
-`keepMusic`: the group plays on when it is the one playing, starts otherwise, and `keep`
-leaves the music alone. 49 of the US disc's 215 pages name one (`gt4tool sound <disc> pages`):
+it: `bgm string {"MAP"}` is a group of the sequenced music (any case) or `"keep"`, defaulting
+to `""` when omitted (`mRootWindow` ctor 0x232E00). The root window's own code (`mRootWindow`,
+0x234D60 / 0x23502C) unconditionally hands that string to the same routine as `keepMusic`: the
+group plays on when it is the one playing, starts otherwise, `keep` leaves the music alone, and
+`""` stops sequenced music (advancing its group to the next piece, while leaving streams
+untouched — so opening `GetCarRoot` after buying a car stops the map music before `old_buy`
+plays, and returning to the map plays the next track). 49 of the US disc's 215 pages name one (`gt4tool sound <disc> pages`):
 
 | Group | Pages |
 |---|---|

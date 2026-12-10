@@ -185,6 +185,9 @@ TEST(menu_event_thread_waits_and_nests) {
         return Value::integer(1);
     }));
     rt.open_page(top, true);
+    CHECK(!rt.sound_calls().empty() && rt.sound_calls().back().object == "sound" &&
+          rt.sound_calls().back().method == "keepMusic" && rt.sound_calls().back().args.size() == 1 &&
+          rt.sound_calls().back().args[0].as_string().empty());
     CHECK(rt.focused() == top->child("Left").get() && (top->child("Left")->state & menu::kFocus));
     // Right moves the focus (the page's own handling of the key, after its script passed it on).
     rt.key(menu::Key::Right);

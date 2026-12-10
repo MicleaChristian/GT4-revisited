@@ -833,6 +833,19 @@ TEST(sound_menu_music_on_disc) {
         CHECK(menu.keep_music(group));
         if (gt4) CHECK(menu.music_number() == playing + 1);
         CHECK(!menu.start_stream("pcm", "nothing") && menu.music_group().empty());
+        // An empty bgm name (a page whose layout omits bgm, such as GetCarRoot) stops sequenced music,
+        // advances its group to the next piece, and leaves an active stream untouched (0x461928 -> 0x4616A0).
+        CHECK(menu.keep_music(group) && !menu.music_group().empty());
+        const int before_empty = menu.music_number();
+        CHECK(!menu.keep_music("") && menu.music_group().empty());
+        s.advance_seconds(0.5);
+        CHECK(s.driver().voices() == 0);
+        CHECK(menu.keep_music(group));
+        const int pieces = int(menu.library().music_pieces(menu.library().music_group(group)).size());
+        if (gt4 && pieces > 1) CHECK(menu.music_number() == (before_empty + 1) % pieces);
+        CHECK(menu.start_stream("pcm", gt4 ? "get_car" : "racing") && menu.is_playing_stream());
+        CHECK(!menu.keep_music("") && menu.is_playing_stream());
+        menu.stop_stream();
     }
 }
 
@@ -953,7 +966,7 @@ TEST(sound_page_music_on_disc) {
         CHECK(!file.empty());
         const menu::Widget project = menu::parse_layout(ByteSpan(file));
         size_t named = 0, kept = 0;
-        std::string home, map;
+        std::string home, map, get_car = "unset";
         const std::function<void(const menu::Widget&)> walk = [&](const menu::Widget& w) {
             if (w.type == "RootWindow") {
                 const std::string bgm = w.text("bgm");
@@ -965,17 +978,21 @@ TEST(sound_page_music_on_disc) {
                 }
                 if (w.name() == "HomeRoot") home = bgm;
                 if (w.name() == "TopRoot") map = bgm;
+                if (w.name() == "GetCarRoot") get_car = bgm;
             }
             for (const menu::Widget& c : w.children()) walk(c);
         };
         walk(project);
         CHECK(named >= 20 && kept >= 5);
-        CHECK(home == "HOME" && map == "MAP");
+        CHECK(home == "HOME" && map == "MAP" && get_car.empty());
         // The page's music through the scripts' sound object.
         audio::OfflineSound s;
         audio::MenuSound menu(vfs, s.driver());
         CHECK(menu.keep_music(map) && menu.music_group() == "map");
+        const int first_map = menu.music_number();
         CHECK(menu.keep_music("keep") && menu.music_group() == "map");
+        CHECK(!menu.keep_music(get_car) && menu.music_group().empty());
+        CHECK(menu.keep_music(map) && menu.music_group() == "map" && menu.music_number() == first_map + 1);
         CHECK(menu.keep_music(home) && menu.music_group() == "home");
     }
 }
