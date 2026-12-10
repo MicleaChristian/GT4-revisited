@@ -877,6 +877,30 @@ void CarVisual::to_gpu(std::unique_ptr<render::GpuModel>& slot, scene::Model m, 
     else slot = std::make_unique<render::GpuModel>(*ctx_, m);
 }
 
+void CarVisual::streak_lamps(float brake_ramp, bool braking, std::vector<StreakLamp>& out) const {
+    out.clear();
+    if (lamp_level_ == 0) return;
+    auto add = [&](const gt3r::race::CarLampRecord& r, const std::array<float, 3>& rgb, float strength) {
+        StreakLamp l;
+        l.pos = r.pos, l.into = r.view_axis, l.size = r.a, l.rgb = rgb, l.strength = strength;
+        out.push_back(l);
+    };
+    for (size_t i = 0; i < lamps_.head.size() && i < lamp_colors_[0].size(); ++i) {
+        float k = 1;
+        if (i < lamp_flash_.size())
+            if (const auto [pattern, phase] = lamp_flash_[i]; pattern >= 1 && pattern <= 2)
+                k = flash_strength(kFlashPatterns[pattern - 1], flash_time_[size_t(pattern - 1)], phase);
+        add(lamps_.head[i], lamp_colors_[0][i], k);
+    }
+    if (brake_ramp > 0)
+        for (size_t i = 0; i < lamps_.brake.size() && i < lamp_colors_[2].size(); ++i) {
+            const gt3r::race::CarLampRecord& r = lamps_.brake[i];
+            if (r.fade) add(r, lamp_colors_[2][i], brake_ramp);
+            else if (braking) add(r, lamp_colors_[2][i], 1);
+        }
+    for (size_t i = 0; i < lamps_.tail.size() && i < lamp_colors_[1].size(); ++i) add(lamps_.tail[i], lamp_colors_[1][i], 0.3f);
+}
+
 void CarVisual::restart_animation() { flash_time_ = {}; }
 
 void CarVisual::animate(float seconds) {
