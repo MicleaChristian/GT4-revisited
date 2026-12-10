@@ -2061,7 +2061,8 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
                     model->m.set_car(s.trans, s.rotate);
                     model->m.placed_car = code;
                 }
-                // A garage car shows in its own paint (its record's).
+                // A garage car shows in its own paint (its record's), or default paint 0 if unset.
+                w->set_property("car_color", Value::integer(0));
                 if (!code.empty()) {
                     const Value index = r->vm().attribute(v, "getColorIndex");
                     if (!index.is_nil()) {
@@ -2093,6 +2094,9 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
             a->write = [r, w](const Value& v) {
                 const std::string code = v.is_nil() ? std::string() : v.to_string();
                 w->set_property("car_code", Value::string(code));
+                // Assigning a car resets its paint to index 0 and drops any cached garage record for it.
+                w->set_property("car_color", Value::integer(0));
+                if (!code.empty()) w->extras.erase("car_data of " + code);
                 // (A car set stands where the layout says from now, before the script's own placing: the arcade car page
                 // brings it in from 8.5 m toward the camera, its front first.)
                 const std::shared_ptr<CarModelObject> model = car_model_of(r, w);
