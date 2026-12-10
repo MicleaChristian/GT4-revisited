@@ -85,6 +85,12 @@ public:
                 case 1: app.push(make_courses_screen(app)); break;
                 case 2: app.push(make_browser_screen()); break;
                 case 29: app.push(make_wheel_choice_screen()); break;
+                case 31: { // Resolution beside the frame rate: on / off
+                    settings::Video v = app.video();
+                    v.fps_resolution = !v.fps_resolution;
+                    app.set_video(v);
+                    break;
+                }
                 case 3: app.show_open_dialog(); break;
                 case 5: app.push(make_menu_viewer(app)); break;
                 case 6: app.push(make_race_screen(app)); break;
@@ -199,6 +205,8 @@ private:
             items_.push_back({"Car wheel texture choice", own ? std::to_string(own) + " kept" : std::string(),
                               "The cars whose showroom wheels keep their own texture in races; every other car's takes its race wheel's colors.", 29});
         }
+        items_.push_back({"Resolution beside the frame rate", app.video().fps_resolution ? "On" : "Off",
+                          "The frame rate counter (Settings > Display) shows the 3D resolution too: the dynamic resolution's now, or the 3D resolution's.", 31});
         items_.push_back({"Back", "", "Back to the home screen.", 24});
     }
     bool developer_ = false;
