@@ -131,16 +131,16 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
         race->method("getPrizeGC", [row](Vm&, const Value&, Args) { return number(s32(s16(r16(row(), 0x2C))) * 100); });
         // The championship's points: 10, 6, 4, 3, 2, 1 (the program's table at 0x6A6EF0).
         race->method("getAdditionalDriversPoints", [np](Vm&, const Value&, Args a) { return number(championship_points(np->db(), arg_int(a, 0))); });
-        // getAllowedCarList(): the GENERIC_CAR labels of the row's ALLOW_ENTRY row (60 codes, -1
-        // ends); nil when the race has none.
+        // getAllowedCarList(): the GENERIC_CAR labels of the row's ALLOW_ENTRY row (0x1A2BB0: its 60 slots of 8 bytes,
+        // a slot of all 0xFF empty and skipped, not the list's end); nil when the race has none.
         race->method("getAllowedCarList", [row, np](Vm&, const Value&, Args) {
             const ByteSpan r = row();
             if (r.size() < 0x10 || r32(r, 0x08) == 0xFFFFFFFFu) return Value{};
             const db::Table* allow = np->db().db ? np->db().db->table("ALLOW_ENTRY") : nullptr;
             const ByteSpan list = allow ? allow->row(r32(r, 0x08)) : ByteSpan{};
             std::vector<Value> out;
-            for (size_t o = 0; o + 8 <= list.size(); o += 8) {
-                if (r32(list, o) == 0xFFFFFFFFu) break;
+            for (size_t o = 0; o + 8 <= list.size() && o < 60 * 8; o += 8) {
+                if (r32(list, o) == 0xFFFFFFFFu && r32(list, o + 4) == 0xFFFFFFFFu) continue;
                 out.push_back(text(np->db().label(make_code(kCarTable, r32(list, o)))));
             }
             return Value::array(std::move(out));

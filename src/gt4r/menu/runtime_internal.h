@@ -93,6 +93,10 @@ bool widget_key(Runtime& rt, LiveWidget& focus, Key k);
 // A ScaleBar's key after its script did not take it: the value's step (widget_classes.cpp).
 bool scale_bar_key_after(Runtime& rt, LiveWidget& w, Key k);
 bool list_key_after(Runtime& rt, LiveWidget& w, Key k);
+// The pointer on a bar (ours, pointer.cpp): whether it may set the value now (no popup, or its popup open), and the value set
+// to the one under (x, y), page units, as its keys would tell it. True when it changed.
+bool bar_pointable(const LiveWidget& w);
+bool bar_point(Runtime& rt, LiveWidget& w, float x, float y);
 inline bool class_key_after(Runtime& rt, LiveWidget& w, Key k) { return w.is("ListBox") ? list_key_after(rt, w, k) : scale_bar_key_after(rt, w, k); }
 LiveWidget* list_cursor_row(LiveWidget& list);
 // The pointer's moves (pointer.cpp): a list box's focus put on a row; an open option menu's choice moved to a row (sound,

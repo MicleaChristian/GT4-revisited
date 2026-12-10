@@ -276,11 +276,16 @@ moves the pad makes, so the scripts see nothing new:
   moves with its sound and `onValueChanged`; a list box's row as `focus_index`); on what has it, Accept. On a focused
   bar whose keys move it (no popup, or its popup open) a tap beside the pinch is the key toward it. Off an open option
   list, Cancel; off a bar whose popup is open, Accept (the value kept). On a page with nothing that takes the focus, Start (the opening movie's script skips on Start alone; Prologue's pages take Start as Accept).
+- **A drag** that starts on a bar whose keys move it (no popup, or its popup open) takes the focus to it and sets the value
+  under the point as it goes: the value whose pinch's middle stands there, over display_min to display_max, kept to min and
+  max and put on a value its keys land on (a SliderBar's index on its `step` from min, or max; a ScaleBar's value on its
+  `step` from min), told as a key would tell it (the `param` sound, `onValueChanged`; a ScaleBar's `onStepChanged` too). A
+  drag that starts on a bar whose popup is closed is the list's or scroll window's under it.
 - **A hover** (a mouse, not a finger) focuses what it is over; a row of a list or select box only when the rows fit
   (rows that scroll would move under a pointer that stays still), and nothing in a scroll window or box (the map). So one click chooses with a mouse, and a finger taps
   twice.
 - **The wheel** over a list or select box (else the one with the focus): a notch, a key along it. **A drag** that starts
-  on one: a key along it for each row's pitch it goes, the rows following the finger. A tap on a scroll box's `dec_arrow` or
+  on a list or select box: a key along it for each row's pitch it goes, the rows following the finger. A tap on a scroll box's `dec_arrow` or
   `inc_arrow`: a key along its list. **The right button**: Cancel.
 - **A drag in a scroll window** (Gran Turismo mode's map) moves its space with the finger, kept inside the clip's
   edges, the window holding it there (`pointer_pan`, ours); let go, the candidate inside it nearest the clip's middle

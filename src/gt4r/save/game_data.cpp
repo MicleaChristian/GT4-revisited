@@ -492,6 +492,8 @@ bool read_game(ByteSpan p, GameState& s, const Codes& codes, std::vector<int>* r
     s.suspended_racecode = get_text(p, kChampionship, 0x20), s.suspended = p[kChampionship + 0x20], s.suspended_session = p[kChampionship + 0x21];
     s.championship_rest.assign(p.begin() + kChampionship + 0x22, p.begin() + kChampionship + 0x88);
     s.series = {};
+    // A championship kept without a race code has nothing to take up: it is read as closed.
+    if (s.suspended && s.suspended_racecode.empty()) s.suspended = false, s.suspended_session = 0;
     if (s.suspended) {
         s.series.label = s.suspended_racecode, s.series.races_run = s.suspended_session, s.series.race_count = p[kChampionship + 0x22];
         for (size_t k = 0; k < 6; ++k) {

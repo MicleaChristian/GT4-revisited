@@ -310,3 +310,141 @@ TEST(menu_pointer_drags_the_map) {
     rt.settle();
     CHECK(rt.focused() == space->child("East").get() && map->data.number("pointer_pan") == 0);
 }
+
+namespace {
+
+const char* kBars = R"(Project {
+	name string {"TestProject"}
+	children [1] {
+		RootWindow {
+			name string {"Top"}
+			children [2] {
+				SliderBar { name string {"Slider"} has_script digit {1} step digit {2} geometry rectangle {100 100 200 20}
+					children [1] { Composite { name string {"pinch"} geometry rectangle {0 0 20 20} } } }
+				ScaleBar { name string {"Scale"} geometry rectangle {100 200 200 20}
+					children [1] { Composite { name string {"pinch"} geometry rectangle {0 0 20 20} } } }
+			}
+		}
+	}
+})";
+
+void assign(script::Vm& vm, const std::shared_ptr<menu::LiveWidget>& w, const char* member, const Value& v) {
+    vm.member(menu::widget_value(w), member)->set(vm, v);
+}
+float number(script::Vm& vm, const std::shared_ptr<menu::LiveWidget>& w, const char* member) {
+    return vm.attribute(menu::widget_value(w), member).as_float();
+}
+
+} // namespace
+
+// A bar without a popup: a tap beside the pinch is its key toward the tap; a drag sets the value under the point, on a value the
+// keys land on (a slider's index on its step from min, or max; a scale bar's value on its step), told as a key tells it.
+TEST(menu_pointer_bars_tap_and_drag) {
+    menu::Runtime rt(no_files());
+    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(kBars)))->child("Top");
+    script::Vm& vm = rt.vm();
+    rt.open_page(top, true);
+    const std::shared_ptr<menu::LiveWidget> slider = top->child("Slider"), scale = top->child("Scale");
+    int slider_told = 0, scale_told = 0;
+    count(slider, "onValueChanged", slider_told), count(scale, "onValueChanged", scale_told);
+    assign(vm, slider, "range", Value::array({Value::integer(0), Value::integer(9)}));
+    rt.settle();
+    CHECK(rt.focused() == slider.get() && slider->index() == 0);
+    // The slider, 200 across with a 20-wide pinch: index 0 to 9 over 180 units from x 110. A tap right of the pinch: a step on.
+    const std::vector<menu::DrawnBox> boxes = boxes_of(top);
+    CHECK(menu::pointer_tap(rt, boxes, 250, 110));
+    rt.settle();
+    CHECK(slider->index() == 2 && slider_told == 1);
+    // A drag: 1.35 under the point lands on 2 (the step from 0), 5.5 on 6, 8.9 on 9 (max); off the end, max.
+    menu::PointerDrag drag;
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 110, 137, 110, false));
+    CHECK(slider->index() == 2 && slider_told == 1); // (no change: not told)
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 110, 220, 110, false));
+    CHECK(slider->index() == 6 && slider_told == 2);
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 110, 288, 110, false));
+    CHECK(slider->index() == 9);
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 110, 400, 110, true));
+    CHECK(slider->index() == 9 && !drag.started);
+    // The scale bar: a drag from it takes the focus; 0 to 100 over 180 units, on its step of 10.
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 210, 205, 210, false));
+    rt.settle();
+    CHECK(rt.focused() == scale.get());
+    assign(vm, scale, "step", Value::number(10));
+    CHECK(menu::pointer_drag(rt, boxes, drag, 115, 210, 211, 210, true));
+    rt.settle();
+    CHECK(number(vm, scale, "value") == 60 && scale_told == 2);
+    // A tap left of its pinch (at 60 once it has slid there): a step back, by its own key.
+    for (int i = 0; i < 120; ++i) rt.update();
+    CHECK(menu::pointer_tap(rt, boxes_of(top), 112, 210));
+    rt.settle();
+    CHECK(number(vm, scale, "value") == 50 && scale_told == 3);
+}
+
+namespace {
+
+const char* kPopupBars = R"(Project {
+	name string {"TestProject"}
+	children [1] {
+		RootWindow {
+			name string {"Top"}
+			children [2] {
+				ScrollWindow { name string {"Map"} geometry rectangle {0 0 640 240} children [1] {
+					Composite { name string {"clip"} geometry rectangle {0 0 640 240} children [1] {
+						Composite { name string {"space"} geometry rectangle {0 0 1280 240} children [1] {
+							SliderBar { name string {"Slider"} popup digit {1} geometry rectangle {100 100 200 20}
+								children [1] { Composite { name string {"popup"} geometry rectangle {0 0 200 20}
+									children [1] { Composite { name string {"pinch"} geometry rectangle {0 0 20 20} } } } } }
+						} }
+					} }
+				} }
+				ScaleBar { name string {"Scale"} geometry rectangle {100 300 200 20}
+					children [1] { Composite { name string {"popup"} geometry rectangle {0 0 200 20}
+						children [1] { Composite { name string {"pinch"} geometry rectangle {0 0 20 20} } } } } }
+			}
+		}
+	}
+})";
+
+} // namespace
+
+// A bar with a popup: closed, a drag that starts on it is what is under it (the scroll window's, else nothing) and the value
+// stays; open, the drag sets the value over the popup. A tap off the open bar closes it, keeping the value.
+TEST(menu_pointer_popup_bars_drag_only_while_open) {
+    menu::Runtime rt(no_files());
+    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(kPopupBars)))->child("Top");
+    script::Vm& vm = rt.vm();
+    rt.open_page(top, true);
+    const std::shared_ptr<menu::LiveWidget> space = top->child("Map")->child("clip")->child("space");
+    const std::shared_ptr<menu::LiveWidget> slider = space->child("Slider"), scale = top->child("Scale");
+    assign(vm, slider, "range", Value::array({Value::integer(0), Value::integer(9)}));
+    rt.settle();
+    CHECK(rt.focused() == slider.get());
+    // Closed: the drag pans the window under it.
+    menu::PointerDrag drag;
+    CHECK(menu::pointer_drag(rt, boxes_of(top), drag, 150, 110, 100, 110, false));
+    CHECK(space->get("x").as_float() == -50 && slider->index() == 0);
+    CHECK(menu::pointer_drag(rt, boxes_of(top), drag, 150, 110, 100, 110, true));
+    rt.settle();
+    // Open: the drag sets the index over the popup (where the window holds it now), the space staying: 5 at 100 units on.
+    CHECK(rt.focused() == slider.get());
+    rt.key(menu::Key::Accept);
+    rt.settle();
+    CHECK(slider->data.number("is_popuped") != 0);
+    const float x = slider->screen_rect().x, at = space->get("x").as_float();
+    CHECK(menu::pointer_drag(rt, boxes_of(top), drag, x + 10, 110, x + 110, 110, true));
+    CHECK(slider->index() == 5 && space->get("x").as_float() == at);
+    // A tap off the open slider: Accept closes it, the index kept.
+    CHECK(menu::pointer_tap(rt, boxes_of(top), 400, 400));
+    rt.settle();
+    CHECK(slider->data.number("is_popuped") == 0 && slider->index() == 5);
+    // The scale bar closed: a drag on it moves nothing (nothing under it takes drags).
+    rt.set_focus(*top, scale);
+    rt.settle();
+    CHECK(!menu::pointer_drag(rt, boxes_of(top), drag, 150, 310, 200, 310, true));
+    CHECK(number(vm, scale, "value") == 0);
+    // Open: 0 to 100 over 180 units from x 110.
+    rt.key(menu::Key::Accept);
+    rt.settle();
+    CHECK(menu::pointer_drag(rt, boxes_of(top), drag, 115, 310, 200, 310, true));
+    CHECK(number(vm, scale, "value") == 50 && scale->data.number("is_popuped") != 0);
+}

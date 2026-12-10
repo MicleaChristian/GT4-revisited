@@ -37,6 +37,7 @@
 #include "gt4r/race/light_model.h"
 #include "gt4r/race/mod_car_body.h"
 #include "gt4r/race/pit_scene.h"
+#include "gt4r/race/reflection_streaks.h"
 #include "gt4r/race/road_reflection.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/race/start_rule.h"
@@ -219,6 +220,9 @@ struct RaceWorld::Impl {
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
     bool leaf_ground = false;                       // the road has ground with leaves on it
     race::RoadReflection wet; // the road reflection (GT4's blur and composite over the shared engine's picture)
+    race::ReflectionStreaks streaks; // the cars' lamp streaks in it
+    std::vector<std::vector<race::StreakLamp>> streak_lamps; // per car, this view's
+    std::vector<race::ReflectionStreaks::Car> streak_cars;
     std::vector<race::CarLight> lights; // the cars', this frame
     race::CarLight ghost_light;         // the ghost's
     // The drivers that move (race/driver_figure.h): a car's figures and what each does.
@@ -380,7 +384,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             if (setup.drivers && car::CarFile::is_car(*file) && !car::CarFile::parse(*file).driver) try {
                     // A car without a driver of its own: a character file by its cockpit kind (0x3B5438).
                     const race::CockpitBytes cp = race::read_cockpit_bytes(*file);
-                    const std::string path = race::character_driver_file(cp.kind, cp.co_driver, int(index));
+                    const std::string path = race::character_driver_file(cp.kind, cp.co_driver, race::kCharacterFigure);
                     if (!path.empty()) {
                         auto [it, fresh] = character_files.try_emplace(path);
                         if (fresh) it->second = app.vfs()->read(path);
@@ -533,7 +537,12 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         lit[0x11] = u8(lit[0x11] | 0x80);
         m.car_lamps_lit.load(app.renderer(), &gpu, lit, flare);
     }
-    if (setup.reflection && !course_->reflection_course().empty()) m.wet.load(gpu, *app.vfs(), course_->reflection_course(), env0, !(app.db() && app.db()->prologue()));
+    if (setup.reflection && !course_->reflection_course().empty()) {
+        const bool gt4 = !(app.db() && app.db()->prologue());
+        m.wet.load(gpu, *app.vfs(), course_->reflection_course(), env0, gt4);
+        // The cars' lamp streaks in it (Env0 +0x10 bit 17, slot 40's picture; Prologue's pass is not read).
+        if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
+    }
     if (setup.smoke) {
         m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke));
         m.smoke_fog = env0.size() >= 0x14 && (rd32(env0, 0x10) & 0x40000) != 0;
@@ -2127,6 +2136,18 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             for (size_t i = 0; i < std::min(cars.size(), car_visuals_.size()); ++i)
                 if (int(i) != hidden) car_visuals_[i]->add_mirror_items(m.wet_items, cars[i], pose.eye, m.motion(i), all_nearest());
         m.wet.add_buffer_items(m.wet_items, pose.view, pose.eye);
+        // The cars' lamp streaks, each car mirrored in the plane under its wheels (RacePS2Base::vf114, after the mirrored cars).
+        if (m.streaks.active() && !cars_hidden_) {
+            const size_t n = std::min(cars.size(), car_visuals_.size());
+            m.streak_lamps.resize(n), m.streak_cars.clear();
+            for (size_t i = 0; i < n; ++i) {
+                render::Mat4 mirror;
+                if (int(i) == hidden || !car_visuals_[i]->road_mirror(cars[i], mirror)) continue;
+                car_visuals_[i]->streak_lamps(m.brake_ramp(i, cars[i]), cars[i].brake_lamps, m.streak_lamps[i]);
+                if (!m.streak_lamps[i].empty()) m.streak_cars.push_back({mirror * car_visuals_[i]->body_matrix(cars[i]), &m.streak_lamps[i]});
+            }
+            m.streaks.add_items(m.wet_items, pose.view, m.streak_cars);
+        }
         // (GT4's at full strength: the composite's color weighs it, Env0 +0xC10..+0xC1C. Prologue's at the engine's composite.)
         if (!m.wet.gt4())
             for (render::DrawItem& it : m.wet_items) it.tint = course_->reflection_gain();

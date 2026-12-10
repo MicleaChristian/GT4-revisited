@@ -180,6 +180,14 @@ TEST(save_game_data_round_trip) {
     if (back.series.entrants.size() == 6) CHECK(back.series.entrants[5].code == 105 && back.series.entrants[5].paint == 5 && back.series.entrants[5].points == 5);
     c.suspend_series(false);
     CHECK(save::read_game(save::write_game(c, codes), back, codes) && back.suspended == 0 && back.series.entrants.empty());
+    // A championship left before any of its races counted has no label: it is closed, not kept.
+    menu::GameState unnamed = s;
+    unnamed.suspended = 0, unnamed.suspended_racecode.clear(), unnamed.series = {};
+    unnamed.suspend_series(true);
+    CHECK(unnamed.suspended == 0 && unnamed.suspended_racecode.empty());
+    // A save that keeps a championship without a race code reads as closed.
+    unnamed.suspended = 1, unnamed.suspended_session = 1;
+    CHECK(save::read_game(save::write_game(unnamed, codes), back, codes) && back.suspended == 0 && back.series.label.empty());
     // Not a game: another length or a broken CRC.
     Bytes bad = payload;
     bad[0x5000] ^= 0x40;

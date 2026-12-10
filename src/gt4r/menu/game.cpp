@@ -365,6 +365,9 @@ int GameState::add_car(GarageEntry e) {
 }
 
 void GameState::suspend_series(bool keep) {
+    // A series left before any race of it counted has no label (race_finished names it): there is nothing to take up
+    // again, so it is closed and the home page shows no championship under way.
+    if (series.label.empty()) keep = false;
     suspended = keep;
     if (!keep) return void(series = {}); // (closed: retired or run to its end; entered again it starts anew)
     suspended_racecode = series.label;
