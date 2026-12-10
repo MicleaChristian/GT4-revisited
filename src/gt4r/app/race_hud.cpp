@@ -887,9 +887,10 @@ void RaceHud::Impl::draw_words(const HudState& s) {
     const FontSpec times = font("hn_20R");
     if (const DisplayPlace* p = cur->find(element::kEventLine)) {
         draw_text(times, race::place_x(*p, true), float(p->y), kCentered, kTextGray, o * s.event_opacity, s.event);
-        // A gap to another car (the event line's offset (32, 25); ❓ its red judged from the original's chase race).
+        // A gap to another car or to a reference time (0x3A0E40, 0x3A1098: offset (32, 25) with the other car's picture,
+        // (0, 25) without; ❓ its red judged from the original's chase race).
         if (!s.event_gap.empty() && s.event_gap_opacity > 0)
-            draw_text(times, race::place_x(*p, true) + 32, float(p->y) + 25, kCentered, s.event_gap_lead ? kMeterBlue : s.split ? 0x800000C8u : 0x800000E6u, o * s.event_gap_opacity, s.event_gap);
+            draw_text(times, race::place_x(*p, true) + race::event_gap_offset_x(s.event_gap_car >= 0), float(p->y) + 25, kCentered, s.event_gap_lead ? kMeterBlue : s.split ? 0x800000C8u : 0x800000E6u, o * s.event_gap_opacity, s.event_gap);
     }
     if (const DisplayPlace* p = cur->find(element::kMessage))
         draw_text(font("FC_48", s.split ? 75 : 100), race::place_x(*p, true), float(p->y), kCentered, kTextGray, s.message_opacity, s.message);

@@ -272,6 +272,9 @@ TEST(race_display_numbers) {
     CHECK(r.x == 495 && r.y == 377 && r.w == 54 && r.h == 54);
     CHECK(race::place_rect(race::boost_gauge_place(true), 54, 54, false).x == 503);
     CHECK(std::fabs(race::needle_angle(1, 0, 2.4f, 0, 216) - 180) < 1e-3f);
+    // The event gap line: offset +32 only when another car's picture is beside it, centered (0) otherwise.
+    CHECK(race::event_gap_offset_x(true) == 32.0f);
+    CHECK(race::event_gap_offset_x(false) == 0.0f);
     // The map's numbers: the middle of the course at the middle of the picture, turned.
     race::CourseMap m;
     m.image.width = 180, m.image.height = 180;
