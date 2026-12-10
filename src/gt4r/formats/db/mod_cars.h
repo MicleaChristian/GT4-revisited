@@ -41,6 +41,8 @@ struct ModCarDef {
     std::optional<u32> price;
     std::optional<u8> category; // GENERIC_CAR +0x11: 0 normal, 1 racing, 2 tuning, 3 concept
     bool for_sale = true;       // [dealer] for_sale
+    bool list_new = true;       // [dealer] list: on the dealer's New cars page (`new`, `both`)
+    bool list_legendary = false; // ... and/or its Legendary (classic) cars page (`legendary`, `both`)
     bool fit_body = true;       // [car] fit_body: the borrowed body stretched to the car's dimensions
 
     // [body]
