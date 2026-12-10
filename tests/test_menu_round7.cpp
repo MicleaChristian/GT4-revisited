@@ -329,7 +329,8 @@ TEST(menu_prologue_face_alpha) {
     CHECK(out == (Bytes{255, 255, 255, 255, 255, 255, 255, 255, 1, 2, 3, 125, 4, 5, 6, 63, 7, 8, 9, 255}));
 }
 
-// A car face's setColorIndex is the paint it shows; a colored face's own alpha is its color's until a script sets it.
+// A car face's setColorIndex is the paint it shows, and assigning car_code resets paint to 0;
+// a colored face's own alpha is its color's until a script sets it.
 TEST(menu_face_paint_and_alpha) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
@@ -346,9 +347,18 @@ TEST(menu_face_paint_and_alpha) {
 })")))->child("Top");
     rt.open_page(top, true);
     script::Vm& vm = rt.vm();
+    const Value car = menu::widget_value(top->child("car"));
     const Value two[1] = {Value::integer(2)}, some[1] = {Value::number(0.5f)};
-    vm.call(vm.attribute(menu::widget_value(top->child("car")), "setColorIndex"), two);
+    vm.member(car, "car_code")->set(vm, Value::string("car_a"));
+    vm.call(vm.attribute(car, "setColorIndex"), two);
     CHECK(int(top->child("car")->data.number("car_color", -1)) == 2);
+    // Switching to another car (or re-assigning the same car) resets paint to 0 so the previous choice never leaks.
+    vm.member(car, "car_code")->set(vm, Value::string("car_b"));
+    CHECK(int(top->child("car")->data.number("car_color", -1)) == 0);
+    vm.call(vm.attribute(car, "setColorIndex"), two);
+    CHECK(int(top->child("car")->data.number("car_color", -1)) == 2);
+    vm.member(car, "car_code")->set(vm, Value::string("car_b"));
+    CHECK(int(top->child("car")->data.number("car_color", -1)) == 0);
     const Value veil = menu::widget_value(top->child("veil"));
     CHECK(std::fabs(vm.call(vm.attribute(veil, "getAlpha"), {}).as_float() - 0.2f) < 1e-6f);
     vm.call(vm.attribute(veil, "setAlpha"), some);
