@@ -24,14 +24,14 @@ inline AppButton app_button(std::string_view project, std::string_view page) {
 
 // Whether Select does what the button does, on a page with one: only where the page's scripts do nothing with Select.
 // Arcade's top page has no use for it; Prologue's board takes it while the focus is in its ring of signs (`in_ring`: between
-// the status and the tests); Gran Turismo mode's map reads it itself (its key handler compares the key with Select's number,
-// 0xFF63), so there only a click or a tap leaves, and a pad reaches the app's menu through the title. The controller pages:
-// Select opens Controller Settings; the Screen page, Display Settings.
+// the status and the tests), and the button is hidden then; Gran Turismo mode's map reads it only as the first key of a longer sequence of buttons (its key
+// handler compares the key with Select's number, 0xFF63), so there Select is the button's. The controller pages: Select
+// opens Controller Settings; the Screen page, Display Settings.
 inline bool select_is_app_button(std::string_view project, std::string_view page, bool in_ring) {
     switch (app_button(project, page)) {
     case AppButton::Keys:
     case AppButton::Display: return true;
-    case AppButton::Menu: return project == "arcade" || (project == "prologue" && !in_ring);
+    case AppButton::Menu: return project != "prologue" || !in_ring;
     default: return false;
     }
 }

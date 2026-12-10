@@ -26,7 +26,7 @@ TEST(menu_app_button_select) {
     CHECK(select_is_app_button("arcade", "TopRoot", false));
     CHECK(select_is_app_button("prologue", "SchoolRoot", false));
     CHECK(!select_is_app_button("prologue", "SchoolRoot", true)); // (the ring of signs takes Select)
-    CHECK(!select_is_app_button("gtmode", "TopRoot", false));     // (the map's script reads Select)
+    CHECK(select_is_app_button("gtmode", "TopRoot", false));      // (as on the title)
     CHECK(select_is_app_button("option", "KeyconfigRoot", false));
     CHECK(select_is_app_button("option", "ScreenRoot", false));
     CHECK(!select_is_app_button("arcade", "GameRoot", false));

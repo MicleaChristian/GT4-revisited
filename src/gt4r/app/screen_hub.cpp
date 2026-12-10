@@ -136,7 +136,7 @@ public:
                                                         ? (app.touch_ui() ? "In the game, tap GT4R menu beside the title to come back here."
                                                                           : "In the game, press {Select} on the title, or click GT4R menu beside it, to come back here.")
                                                         : (app.touch_ui() ? "In the game, tap GT4R menu beside the title or Gran Turismo mode's map to come back here."
-                                                                          : "In the game, press {Select} on the title, or click GT4R menu beside it or beside Gran Turismo mode's map, to come back here."),
+                                                                          : "In the game, press {Select} on the title or Gran Turismo mode's map, or click GT4R menu beside them, to come back here."),
                                                     280))
                 ui.text(340, y, line, colors::kDim), y += 12;
         y += 8;
