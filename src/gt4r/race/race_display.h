@@ -140,6 +140,9 @@ float needle_angle(float value, float min, float max, float a0, float a1);
 // The driver's panel's boost gauge (RaceOnboardPanel's member 0x964, 54 x 54, its left edge and bottom at the place): right of
 // the rev counter, 8 further right while the panel shows the nitrous arc (its flag +0x1C).
 DisplayPlace boost_gauge_place(bool nitrous);
+// The gap line's horizontal offset from the event line (0x3A0E40, 0x3A1098): 32 units right when
+// another car's picture is drawn beside it, 0 (centered under the event line) without one.
+inline float event_gap_offset_x(bool has_car_icon) { return has_car_icon ? 32.0f : 0.0f; }
 
 // A lap time as the display writes it: M'SS.mmm; no time (negative, or past 99 hours):
 // -'--.--- with the font's dash (character 0x7F).
