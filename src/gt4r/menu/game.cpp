@@ -324,6 +324,7 @@ void GameState::new_game() {
     today = kFirstDay, diary.clear();
     garage.clear(), riding_car = -1, garage_key = 0, garage_serial = 0, garage_kept = {};
     race_units.fill(0x0000FFF0u); // type none, the three results none, score 0
+    mod_race_units.clear();
     license_record.assign(kLicenseUnit * kLicenseUnits, 0);
     for (size_t u = 0; u < kLicenseUnits; ++u) fresh_license_unit(license_record, u * kLicenseUnit);
     course_record.assign(kCourseUnit * kCourseUnits, 0);

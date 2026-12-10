@@ -40,7 +40,10 @@ gt3r::Tex1::Image resized(const gt3r::PngImage& from, u32 w, u32 h) {
 
 std::optional<gt3r::Tex1::Image> mod_car_picture(App& app, const std::string& path,
                                                  const std::function<std::optional<gt3r::Tex1::Image>(const std::string&)>& disc) {
-    db::SpecDb* sdb = path.find("piece/") == std::string::npos && path.find("gtauto/logo/") == std::string::npos ? nullptr : app.db();
+    db::SpecDb* sdb = path.find("piece/") == std::string::npos && path.find("gtauto/logo/") == std::string::npos &&
+                              path.find("gtmode/event/ticket/") == std::string::npos
+                          ? nullptr
+                          : app.db();
     if (!sdb) return std::nullopt;
     const std::optional<db::ModPicture> p = sdb->mod_picture(path);
     if (!p) return std::nullopt;

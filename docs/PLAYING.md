@@ -232,8 +232,52 @@ down* on a mod's page write its `priority`). A texture pack's pictures (PNG, any
 the texture they replace: *Save the game's textures* writes every car's, course's and figure's texture under that name
 (`gt4tool textures <disc> <folder> car/lod/fdeu0006` a few of them). Packs change what is loaded from then on. They replace
 the textures of the 3D models, the menus' pictures and the race display's pictures; the fonts are not replaced. A menu or
-race display picture drawn larger than the original takes the original's place on screen. Mods' cars are below; their
-events and liveries are not read.
+race display picture drawn larger than the original takes the original's place on screen. Mods' cars and events are below; their
+liveries are not read.
+
+**Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
+series joins the end of a hall's list in Gran Turismo mode: the Professional Hall for a `league` naming "professional" or
+"pro" (`r/pro/pro`), the Extreme Hall for "extreme", else the Beginner Hall. It is a championship of its races
+(`championship = yes`) or single races. The Mods screen lists each mod's events with their hall and number of races, or
+why one is not in the game, and what of its file this game does otherwise.
+
+- **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
+  the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
+  game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  one, the first race of the hall's first series: the Sunday Cup's, the Clubman Cup's or the GT All Stars'). There is no
+  entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
+  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars).
+- **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
+  (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`.
+- **The opponents**: `[field] opponents` and a single race's own `opponents` (a championship's races all race the field).
+  A car label there is the car as sold, a label of the disc's opponents (`gt4sample_megane_20_ide_00`) that opponent with
+  its parts and settings, `tune:<name>` the car of `[tune:<name>]` with its parts. Tune parts are GT3 Revisited's tune
+  shop names, made this game's parts: suspension, exhaust, NA tune, turbine kit (`tbk_1` to `tbk_4`), intercooler,
+  computer, port polish, engine balancing, displacement, clutch, flywheel, carbon driveshaft, transmission, limited-slip,
+  weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
+  `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
+  found, the base race's opponents race.
+- **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `cars` (the grid is six at most, as the
+  game's save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
+  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
+  (`1`: the player on pole).
+
+The events count for nothing of the game's own: the completion and the halls' locks are worked out without them. Their
+results and prize cars given are saved with the game, in a file beside the save (`<save>.modevents`).
+
+**The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
+`mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
+`pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
+one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
+race's room for opponents (at most five). An event's page has its title, description, banner and ticket (any PNG,
+cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine and a list of
+the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
+its races. A race's page has its course, laps, the drivers' skill, its own opponents or the event's, how many race you,
+the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
+made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
+**Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 
@@ -619,6 +663,7 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   what the menus do (`calls`: each script call too).
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
+- `--screen eventcreator` opens the Event creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
   the top of `src/gt4r/app/screen_quick_race.cpp`).

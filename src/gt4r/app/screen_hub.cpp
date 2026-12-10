@@ -90,6 +90,7 @@ public:
                 case 6: app.push(make_race_screen(app)); break;
                 case 7: app.push(make_game_screen(app)); break;
                 case 26: app.push(make_quick_race_screen(app)); break;
+                case 30: app.push(make_event_creator_screen(app)); break;
                 case 28: app.push(make_online_game_screen(app)); break;
                 case 8: app.push(make_controls_screen(app)); break;
                 case 9: app.push(make_saves_screen(app)); break;
@@ -161,6 +162,7 @@ private:
             items_.push_back({"Play", "", prologue ? "Gran Turismo 4 Prologue from the start: the opening movie, then the title." : "Gran Turismo 4 from the start: the opening movie, then the title.", 7});
             if (prologue) items_.push_back({"Quick race", "", "Arcade's single race on any of its courses with any of its cars. Nothing is saved to your game.", 26});
             else items_.push_back({"Quick race", "", "Any event of the game with any car: Gran Turismo mode's races, the license tests, the missions and Arcade's single race. Nothing is unlocked and nothing is saved to your game.", 26});
+            if (!prologue) items_.push_back({"Event creator", "", "Make your own Gran Turismo mode events: courses, opponents, prizes and a picture for each.", 30});
             // Arcade's Multi-LAN Race at once (Prologue has none).
             if (net::online_disc(app.disc()->info()))
                 items_.push_back({"Online battle", "", "Race other players over the local network or the internet: open a lobby, join one by its code, or find one on the local network.", 28});

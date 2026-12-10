@@ -37,6 +37,7 @@
 #include "gt4r/audio/sound_library.h"
 
 #include "base/log.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
@@ -4013,8 +4014,17 @@ public:
                 setup_.opponents.clear();
                 test_car(app, setup_, q);
                 entry_row_car(app, setup_, q);
-                draw_grid(app, setup_, q);
+                // A championship entered again after it was left: the field it raced (its entrants kept in the save).
+                menu::RaceRequest grid_q = q;
+                if (sequence_ == "championship") menu::resumed_championship_field(*menus_, grid_q);
+                draw_grid(app, setup_, grid_q);
                 if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
+                else if (sequence_ == "championship" && menus_->game().series.races_run >= 1) {
+                    std::vector<std::pair<std::string, std::optional<sim::Equipment>>> entries{{setup_.car, setup_.player_equipment}};
+                    for (size_t i = 0; i < setup_.opponents.size(); ++i)
+                        entries.emplace_back(setup_.opponents[i], i < setup_.opponent_equipment.size() ? setup_.opponent_equipment[i] : std::nullopt);
+                    setup_.grid_slots = menu::championship_grid_places(*menus_, entries);
+                } else mod_event_grid(app, q);
                 arcade_tires(app, setup_, q);
                 if (sequence_ == "single_race") apply_arcade_options(setup_);
                 if (sequence_ == "photo_develop") develop_setup();
@@ -4026,7 +4036,8 @@ public:
                         gt3r::Vfs* vfs = app.vfs();
                         try {
                             const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-                            if (const std::optional<db::RaceEvent> e = db::find_event(events, q.race, region_of(app))) row_laps = e->laps;
+                            const std::string event_code = sequence_ == "championship" ? championship_race() : q.race;
+                            if (const std::optional<db::RaceEvent> e = db::find_event(events, event_code, region_of(app))) row_laps = e->laps;
                         } catch (const std::exception& e) {
                             LOG_WARN("Drive: the event's laps: %s", e.what());
                         }
@@ -4069,6 +4080,12 @@ public:
         // at the program's speed, else a standing start whose hold the event's row gives (start).
         if (!setup_.start_given && !setup_.sequence.empty()) setup_.course_start = true;
         apply_course_start(app, setup_, setup_.course_start);
+        // A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
+        // the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
+        if (setup_.course_start && menus_)
+            if (db::SpecDb* sdb = app.db())
+                if (const db::ModRaceRules* m = sdb->mod_events().rules(sequence_ == "championship" ? championship_race() : setup_.race); m && m->start >= 0)
+                    setup_.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
         // The photo drive's race has no number of laps: its display shows the lap alone (✔ the original's GT mode photo drive at
         // Tsukuba: "Lap 1", the position, the lap clock, the best and last lap), and no count ends it.
         if (setup_.sequence == "photo_drive") setup_.laps = 0;
@@ -6142,7 +6159,7 @@ private:
                 // or run to its end): 0x119BD8.
                 menu::GameState& g = menus_->game();
                 const bool over = g.series.race_count > 0 && g.series.races_run >= g.series.race_count;
-                if (command == "COMMAND_RETIRE_CHAMPIONSHIP" || over) g.suspend_series(false);
+                if (command == "COMMAND_RETIRE_CHAMPIONSHIP" || command == "COMMAND_NEXT_RACE" || over) g.suspend_series(false);
                 else if (command == "COMMAND_EXIT") g.suspend_series(true);
             }
             leave_to_menus(app);
@@ -6480,6 +6497,36 @@ private:
 
     // A championship's race now: the series' label ("..._0500") with the race's number for its last
     // two digits (the races run + 1).
+    // A mod event's race's grid (db::ModRaceRules): the opponents in their pool's order from the front, the player on pole or
+    // behind them; a championship's first race only (the later ones line up by the standings).
+    void mod_event_grid(App& app, const menu::RaceRequest& q) {
+        db::SpecDb* sdb = app.db();
+        if (!sdb || !menus_ || setup_.opponents.empty()) return;
+        const std::string code = sequence_ == "championship" ? championship_race() : q.race;
+        const db::ModRaceRules* m = sdb->mod_events().rules(code);
+        if (!m || (!m->grid && !m->place)) return;
+        const size_t n = setup_.opponents.size();
+        std::vector<size_t> order(n);
+        for (size_t i = 0; i < n; ++i) order[i] = i;
+        if (m->grid) try {
+                gt3r::Vfs* vfs = app.vfs();
+                const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
+                std::vector<db::Opponent> pool;
+                if (const std::optional<db::RaceEvent> e = events.event(code)) pool = events.pool(*e);
+                auto at = [&](const std::string& car) {
+                    for (size_t k = 0; k < pool.size(); ++k)
+                        if (pool[k].car == car) return k;
+                    return pool.size();
+                };
+                std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return at(setup_.opponents[a]) < at(setup_.opponents[b]); });
+            } catch (const std::exception& e) {
+                LOG_WARN("Drive: the mod event's grid: %s", e.what());
+            }
+        setup_.grid_slots.assign(n + 1, 0);
+        setup_.grid_slots[0] = m->place ? 0 : int(n);
+        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (m->place ? 1 : 0);
+    }
+
     std::string championship_race() const {
         const menu::GameState& g = menus_->game();
         const std::string& label = g.race.race;

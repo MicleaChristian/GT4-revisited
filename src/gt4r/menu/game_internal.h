@@ -237,7 +237,8 @@ void install_race_classes(GameNatives& n, script::Module& menu);
 void add_distance(Database& d, CarRecord& rec, float meters);
 // A championship's points for a place (0x6A6EF0 of the program), its race count by its label.
 constexpr u32 kChampionshipPoints = 0x6A6EF0;
-s32 championship_points(Database& d, int place);
+// A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else the program's.
+s32 championship_points(Database& d, int place, const std::string& race = {});
 int series_race_count(const std::string& label);
 // A course's attribute text (MCourseData.GetAttrString, 0x447F08: the UnistrDB string the COURSE row's +0x08 names).
 std::string course_attribute(Database& d, const std::string& course);
@@ -303,6 +304,11 @@ struct GameNatives {
     ProgramRandom random{0x12345678u};
     script::Value photo_print_list = {}; // the photos chosen for the printer (game_photos.cpp)
     std::shared_ptr<TransferState> transfer; // the Status page's transfer from an earlier game (earlier_saves.cpp)
+
+    // The mods' events' prize cars on PresentData's lists after the disc's (mod_event_lists.cpp): their keys in the list's
+    // order from `disc_presents` on, each given mark kept in GameState::mod_race_units under its key, not in the save's bits.
+    std::vector<std::string> mod_presents;
+    size_t disc_presents = 0;
 };
 
 // The screen's figures for the option's monitor_size and wide_mode (0x436D60).
@@ -320,6 +326,9 @@ std::vector<std::string> refresh_mod_cars(Runtime& rt);
 void use_mod_makers(Database& d);
 // The mods' makers on their countries' pages (GTmodeProject's NationData, DealerData) once the scripts made them.
 void add_mod_makers_to_menus(GameNatives& n);
+// The mods' events (formats/db/mod_events.h) onto Gran Turismo mode's league lists (EventData) once the script that made them
+// has run, their titles into the runtime's text "EventName" (mod_event_lists.cpp).
+void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
 // The mods' wheels for sale (formats/db/mod_wheels.h) onto the wheel shop's lists (GTmodeProject's WheelData) once a script
 // file run made them, and their names into the runtime's text "WheelName" (mod_wheel_lists.cpp).
 void add_mod_wheels_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
