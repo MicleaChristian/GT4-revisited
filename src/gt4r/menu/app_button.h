@@ -38,11 +38,14 @@ inline bool select_is_app_button(std::string_view project, std::string_view page
     }
 }
 
-// Where the GT4R menu button goes over the page when the window has no room beside or under it: its top in page units (480
-// high), over the bottom left corner: on the title above its copyright line; on the map in the band of its scrolling help
-// line (page y 440 to 480, under the map's scroll window, 640 x 440), clear of the map's places.
-inline float app_button_top_over_page(std::string_view project, std::string_view page) {
-    return project == "gtmode" && page == "TopRoot" ? 444.0f : 413.3f;
+// Where the GT4R menu button goes over the page when the window has no room beside or under it: its top left corner in page
+// units (640 x 480). In the page's upper left corner, where the title has only its background and the map scrolls under it; on
+// Prologue's board inside the corner of its ring of signs, beside the logo.
+struct OverPage {
+    float x, y;
+};
+inline OverPage app_button_over_page(std::string_view project) {
+    return project == "prologue" ? OverPage{96, 86} : OverPage{8, 8};
 }
 
 } // namespace gt4r::menu

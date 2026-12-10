@@ -882,11 +882,11 @@ private:
 
     // The button beside the page (UI units; Select does the same): at the bottom of the bar left of the page when
     // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
-    // the page, else over the page's bottom left corner (menu::app_button_top_over_page); moved up clear of the on-screen
-    // controls.
-    // `whole`: outside the game area, drawn across the whole window; `raised`: moved up clear of the on-screen controls;
+    // the page, else over the page at its upper left (menu::app_button_over_page); moved clear of the on-screen controls, down
+    // over the page (L1 is in that corner), else up.
+    // `whole`: outside the game area, drawn across the whole window; `moved`: moved clear of the on-screen controls;
     // `over`: over the page, no bar having room for it.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& raised, bool& over) const {
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& moved, bool& over) const {
         constexpr float kMinBar = 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
@@ -906,10 +906,22 @@ private:
         gt3r::UiRect b;
         if (x - left >= kMinBar) b = {left + 6, kH - 46, std::min(x - left - 12, 90.0f), 22};
         else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
-        else b = {x + 6, std::round(menu::app_button_top_over_page(page_id().first, page_id().second) * kH / 480), 74, 22}, over = true;
-        const gt3r::TouchRect r = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h});
-        raised = r.y < b.y - 0.5f;
-        b = {r.x, r.y, r.w, r.h};
+        else {
+            const menu::OverPage at = menu::app_button_over_page(page_id().first);
+            b = {x + std::round(at.x * kH / 480), std::round(at.y * kH / 480), 74, 22}, over = true;
+        }
+        const float y = b.y;
+        if (over) {
+            const std::vector<SDL_FRect> controls = app.touch_control_bounds();
+            for (bool again = true; again;) { // (each move goes down, so once below a control it stays below it)
+                again = false;
+                for (const SDL_FRect& c : controls)
+                    if (b.x < c.x + c.w && c.x < b.right() && b.y < c.y + c.h && c.y < b.bottom()) b.y = c.y + c.h + 4, again = true;
+            }
+        } else {
+            b.y = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h}).y;
+        }
+        moved = std::fabs(b.y - y) > 0.5f;
         whole = b.x < 0 || b.y < 0 || b.right() > ui.width() || b.bottom() > kH;
         return b;
     }
@@ -935,12 +947,12 @@ private:
         // Prologue's board while the focus is in its ring of signs: Select is the board's (to the status), and the button is
         // not shown; it is back with the focus out of the ring.
         if (!select_is_ours()) return void(button_shown_ = false);
-        bool whole = false, raised = false, over = false;
-        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, raised, over);
-        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it up; on a touch
+        bool whole = false, moved = false, over = false;
+        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, moved, over);
+        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it; on a touch
         // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
-        // the page, in the button itself, clear of what the page shows there (the map's help line, the board's signs).
-        const bool prompt = !raised && (!app_->touch_ui() || SDL_HasGamepad());
+        // the page, in the button itself, clear of what the page shows there.
+        const bool prompt = !moved && (!app_->touch_ui() || SDL_HasGamepad());
         const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
         to.w += inside;
         const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
