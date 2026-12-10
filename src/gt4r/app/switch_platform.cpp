@@ -64,6 +64,16 @@ void nx_fs_probe(const std::string& dir) {
         }
     }
     ec.clear();
+    const bool copied = fs::copy_file(base + "t.bin", base + "t.copy", fs::copy_options::overwrite_existing, ec);
+    LOG_INFO("nxprobe: fs::copy_file = %d, error %d %s", int(copied), ec.value(), ec.message().c_str());
+    ec.clear();
+    fs::copy(dir + "nxprobe/a", dir + "nxprobe/e", fs::copy_options::recursive, ec);
+    LOG_INFO("nxprobe: fs::copy of a folder: error %d %s; the copy's file is there = %d", ec.value(), ec.message().c_str(),
+             int(SDL_GetPathInfo((dir + "nxprobe/e/b/t.bin").c_str(), nullptr)));
+    ec.clear();
+    const fs::path canon = fs::canonical(dir + "nxprobe/a", ec);
+    LOG_INFO("nxprobe: fs::canonical = %s, error %d %s", canon.string().c_str(), ec.value(), ec.message().c_str());
+    ec.clear();
     const bool is_dir = fs::is_directory(dir, ec);
     LOG_INFO("nxprobe: fs::is_directory(%s) = %d error %d; exists(file) = %d", dir.c_str(), int(is_dir), ec.value(), int(fs::exists(base + "t.bin", ec)));
     int n = 0;
@@ -93,5 +103,17 @@ int __wrap_rename(const char* from, const char* to) {
     if (unlink(to) != 0) return first;
     return __real_rename(from, to);
 }
+}
+#endif
+
+// The Switch has no file permissions: chmod and fchmod answer "Function not implemented", and the C++ library's file copy
+// (std::filesystem::copy_file, which the save editor's backup uses) gives the copy its source's permissions and fails on
+// that. They do nothing here and succeed. (Linked with -Wl,--wrap=chmod and -Wl,--wrap=fchmod.)
+#if defined(__SWITCH__)
+#include <sys/types.h>
+
+extern "C" {
+int __wrap_chmod(const char*, mode_t) { return 0; }
+int __wrap_fchmod(int, mode_t) { return 0; }
 }
 #endif

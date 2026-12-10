@@ -258,6 +258,7 @@ private:
             const std::string automatic = app.stretches_16_9() && v.stretch_16_9 == Stretch::Automatic ? "Automatic, on for your mods" : "Automatic";
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
+#if !defined(__SWITCH__) // (the Switch's screen: always in step, always 60)
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
         {
             const double hz = app.refresh_rate(), rate = settings::limited_rate(hz, true);
@@ -266,6 +267,7 @@ private:
             PageRow& r = rows_.choice("Frame rate", {all, less}, v.limit_60fps, [set](size_t i) { set([&](auto& n) { n.limit_60fps = i == 1; }); });
             if (hz > 0 && rate <= 0) r.enabled = false, r.value = all;
         }
+#endif
         rows_.choice("Frame rate counter", {"Hidden", "Shown"}, v.show_fps, [set](size_t i) { set([&](auto& n) { n.show_fps = i == 1; }); });
         rows_.slider("Gamma", v.gamma, gt3r::render::kGammaMin, gt3r::render::kGammaMax, gt3r::render::kGammaStep,
                      [](float g) {
@@ -324,6 +326,9 @@ private:
         gpus.emplace_back("3", "None: the 2D pages only");
         PageRow& gpu = rows_.pick("3D renderer", gpus, std::to_string(int(v.gpu)), [set](const std::string& s) { set([&](auto& n) { n.gpu = settings::Gpu(std::atoi(s.c_str())); }); });
         if (app.renderer_needs_restart()) gpu.tag = "after a restart";
+#if defined(__SWITCH__)
+        rows_.rows.pop_back(); // (one renderer on the Switch: nothing to choose)
+#endif
 #if GT3R_GLES
         if (app.gpu() && app.gpu()->gles()) rows_.info("Graphics driver", gt3r::render::gles::description());
         else
@@ -388,9 +393,14 @@ private:
         std::string shown = app.music_folder();
         while (shown.size() > 1 && (shown.back() == '/' || shown.back() == '\\')) shown.pop_back();
         if (mobile) shown = shown.substr(shown.find_last_of("/\\") + 1);
+#if defined(__SWITCH__)
+        rows_.info("Music folder", app.music_folder()); // (no folder window: songs are copied here)
+        (void)mobile, (void)chosen, (void)shown;
+#else
         PageRow& folder = rows_.action("Music folder", chosen ? shown : mobile ? "GT4 Revisited > music" : "music, in the data folder", "choose another", [this, a] { choose_music_folder(*a); });
         if (chosen) folder.other = [a] { a->set_music_folder(""); }, folder.other_hint = "the game's music folder";
         if (!mobile || !chosen) rows_.action("Open the music folder", "", mobile ? "in the Files app" : "copy songs in", [this, a] { show(*a, a->music_folder()); });
+#endif
         // Android: reading audio files not allowed (refused, or turned off in its settings).
         if (music_refused_ || (chosen && !app.music_access()))
             rows_.action("Allow music access", "Permissions > Music and audio", "open Android's settings", [this] {
@@ -745,11 +755,14 @@ private:
             r.other = [this, a, path = k.path] { a->forget_disc(path), discs_known_ = false; }, r.other_hint = "off the list";
         }
         rows_.heading("Saves");
+#if !defined(__SWITCH__) // (no folder window: saves stay in the data folder)
         PageRow& saves = rows_.action("Save folder", app.save_dir_chosen() ? app.save_dir() : std::string("the data folder"), "choose another", [this, a] { folder_.open_folder(*a); });
         if (app.save_dir_chosen()) saves.other = [this, a] { use_save_folder(*a, ""); }, saves.other_hint = "the data folder";
+#endif
         rows_.action("Saved games", "", "open the list", [a] { a->push(make_saves_screen(*a)); });
         // The server the races over the internet meet through (the offered one until another or none is chosen; the Multi-LAN
         // Race's page takes a name typed).
+#if !defined(__SWITCH__) // (no online races on the Switch)
         rows_.heading("Online races");
         {
             const std::string now = online_server(app.config());
@@ -760,12 +773,21 @@ private:
                 a->save_config();
             });
         }
+#endif
         updates_rows(app);
         rows_.heading("This app");
         rows_.choice("Starts in", {"The game", "The home screen"}, app.config().get("game", "start").value_or("game") == "hub", [a](size_t i) {
             a->config().set("game", "start", i ? "hub" : "game");
             a->save_config();
         });
+#if defined(__SWITCH__)
+        // (nothing to open a folder or a file with: where they are)
+        rows_.info("Data folder", app.data_dir());
+        rows_.info("Log", gt3r::log_file::path());
+        rows_.info("Version", "GT4 Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
+        rows_.info("Settings file", app.config_path());
+        return;
+#endif
         rows_.action("Data folder", app.data_dir(), "open it", [this, a] { show(*a, a->data_dir()); });
         rows_.action("Screenshots (F12)", "", "open the folder", [this, a] {
             SDL_CreateDirectory((a->data_dir() + "screenshots").c_str());
@@ -787,11 +809,8 @@ private:
         App* a = &app;
         Updates& up = updates();
 #if defined(__SWITCH__)
-        // Switch: no update check (docs/SWITCH.md); the version alone.
-        (void)a;
-        rows_.heading("Version");
-        rows_.info("This version", net::this_version().to_string());
-        (void)up;
+        // Switch: no update check (docs/SWITCH.md); the version is under "This app".
+        (void)a, (void)up;
         return;
 #endif
         rows_.heading("Updates");
@@ -853,7 +872,11 @@ private:
     void mods(App& app) {
         App* a = &app;
         rows_.action("Install a mod", gt3r::platform::is_mobile() ? ".zip" : ".zip, or drop it on the window", "choose the file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
+#if defined(__SWITCH__)
+        rows_.info("Mods folder", app.mods_dir());
+#else
         rows_.action("Mods folder", app.mods_dir(), "open it", [this, a] { show(*a, a->mods_dir()); });
+#endif
         {
             const settings::Video v = app.video();
             rows_.choice("Texture packs", {"The game's own textures", "The mods' textures"}, v.texture_packs, [a](size_t i) {
@@ -931,7 +954,11 @@ private:
             if (all[i].id == id) at = i;
         if (at > 0) rows_.action("Move up", "over " + name_of(app, all[at - 1].id), "move", [this, a, all, at] { reorder(*a, all, at, -1); });
         if (at + 1 < all.size()) rows_.action("Move down", "under " + name_of(app, all[at + 1].id), "move", [this, a, all, at] { reorder(*a, all, at, 1); });
+#if defined(__SWITCH__)
+        rows_.info("Its folder", m->root);
+#else
         rows_.action("Its folder", m->root, "open it", [this, a, root = m->root] { show(*a, root); });
+#endif
         rows_.action("Remove", "", "remove it", [this, a, id] { ask_remove(*a, id); });
         rows_.info("Holds", contents(*m));
         if (!m->author.empty()) rows_.info("By", m->author);

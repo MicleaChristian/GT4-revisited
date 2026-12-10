@@ -352,7 +352,12 @@ bool App::init(int argc, char** argv) {
         input_->load(controls);
     }
     // The on-screen controls: phones and tablets (GT4R_TOUCH=1: on a computer too, shown, for pictures).
-    if (const char* t = SDL_getenv("GT4R_TOUCH"); mobile || (t && *t == '1')) {
+#if defined(__SWITCH__)
+    const bool touch_device = false; // (the Switch is driven with its controllers: no on-screen controls)
+#else
+    const bool touch_device = mobile;
+#endif
+    if (const char* t = SDL_getenv("GT4R_TOUCH"); touch_device || (t && *t == '1')) {
         touch_ui_ = true;
         touch_.load(config_);
         place_touch_top(false);

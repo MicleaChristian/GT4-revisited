@@ -24,21 +24,44 @@ What is different on the Switch is in [docs/SWITCH.md](docs/SWITCH.md). In short
 - Drawing is OpenGL ES 3 on Mesa (the Switch has no Vulkan driver for homebrew).
 - There are no file windows: files to bring in go in the `imports` folder, files the game writes
   out go to `exports`, and the disc image is found by itself.
-- Online update checks and video recording are off.
-- Online races, wheels and VR have not been tried.
+- The defaults favor the frame rate: no anti-aliasing and the original's quality everywhere.
+- Online races, update checks, video recording and the touch screen's controls are off.
+- Wheels, two players and Prologue have not been tried.
 
 ## Installing
 
-You need a Switch that runs homebrew (Atmosphère) and an image of your own Gran Turismo 4 disc
-(`.iso`, or `.chd` if your SD card is FAT32, which cannot hold a file over 4 GB).
+You need two things:
 
-1. Make a folder on the SD card, for example `sdmc:/switch/gt4r/`.
-2. Copy `gt4r.nro` and your disc image into it.
-3. Start it from the Homebrew Menu **through a game** (hold R while starting any installed
-   game), not from the album: the album gives homebrew too little memory.
+- **A Switch that runs homebrew** (Atmosphère with the Homebrew Menu).
+- **An image of your own Gran Turismo 4 disc**, as an `.iso` or `.chd` file. This project does
+  not provide one and never will.
 
-The first disc image in the folder is opened by itself. Saves, settings (`config.ini`) and the
-log (`gt4r.log`) are kept in the same folder.
+Then:
+
+1. Download `gt4r.nro` from the [latest release](../../releases/latest). It is the only file
+   the port needs.
+2. On the SD card, make the folder `switch/gt4r/`.
+3. Copy `gt4r.nro` and your disc image into that folder.
+4. On the Switch, hold **R** while starting any installed game: the Homebrew Menu opens with
+   the game's full memory. Start **GT4 Revisited** there.
+
+The game opens the disc image in its folder by itself and starts as the console does.
+
+Good to know:
+
+- **Do not start it from the album.** The album gives homebrew too little memory, and the game
+  closes.
+- **A FAT32 SD card cannot hold a file over 4 GB**, and a Gran Turismo 4 `.iso` is larger. Use an
+  exFAT card, or turn the image into a `.chd` on a computer
+  (`chdman createdvd -i game.iso -o game.chd`, from MAME's tools), which is smaller and plays the
+  same.
+- **Saves, settings and the log** (`gt4r.log`) are kept in the same folder. A new version of
+  `gt4r.nro` replaces the old one and keeps them.
+- **The port's own menu** (settings, saved games, the save editor, the event creator, mods):
+  press **−** on the game's title screen or on Gran Turismo mode's map.
+- **Files to bring in** (a PS2 memory card image, a mod's `.zip`) go in the folder's `imports/`;
+  files the game writes out for you go to `exports/`.
+- **If it does not start**, read `gt4r.log` in the folder: its last lines say why.
 
 Discs the original project lists as tested: Gran Turismo 4 `SCUS-97328` v1.01 and v2.00,
 `SCES-51719` v1.00, `SCPS-17001` v1.05, `SCKA-30001` v1.00, `SCCS-60002` v1.00, `SCAJ-30007`

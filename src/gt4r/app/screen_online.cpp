@@ -79,6 +79,10 @@ std::string online_server(const gt3r::IniDocument& cfg) {
 }
 
 bool online_setup(App& app) {
+#if defined(__SWITCH__)
+    (void)app;
+    return false; // (no online races on the Switch: the game finds no network adaptor, as a console without one)
+#endif
     if (!app.disc() || !app.db() || !app.vfs()) return false;
     const std::optional<rv::OnlineDisc> disc = net::online_disc(app.disc()->info());
     if (!disc) return false;

@@ -50,10 +50,17 @@ enum class Stretch { Automatic, On, Off };
 // nearest model in every view (the shared engine's render::CarDetail, render/detail_budget.h).
 using CarDetail = gt3r::render::CarDetail;
 
+// Nintendo Switch (docs/SWITCH.md): the original's quality everywhere and no anti-aliasing, for the frame rate.
+#if defined(__SWITCH__)
+inline constexpr bool kSwitchDefaults = true;
+#else
+inline constexpr bool kSwitchDefaults = false;
+#endif
+
 struct Video {
     bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
     bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
-    bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true;
+    bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = !kSwitchDefaults, texture_packs = true;
     // Stretch images to 16:9: a mod's pictures drawn narrow for a TV that stretches the console's picture to 16:9 (4/3 wider in shape
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.
     Stretch stretch_16_9 = Stretch::Automatic;
@@ -65,8 +72,8 @@ struct Video {
     // against the view as the original's against its frame; gt3r::race::wet_road_size), or at the game's own sizes. (Taken at
     // each picture.)
     bool sharp_reflections = !gt3r::platform::is_mobile(); // (High on computers, Original on phones and tablets)
-    CarDetail car_detail = gt3r::render::default_car_detail(gt3r::platform::is_mobile()); // (taken at each picture)
-    int msaa = gt3r::platform::default_msaa(gt3r::platform::is_mobile()), anisotropy = 4;
+    CarDetail car_detail = kSwitchDefaults ? CarDetail::Original : gt3r::render::default_car_detail(gt3r::platform::is_mobile()); // (taken at each picture)
+    int msaa = kSwitchDefaults ? 1 : gt3r::platform::default_msaa(gt3r::platform::is_mobile()), anisotropy = 4;
     std::optional<float> render_scale; // none: automatic
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)

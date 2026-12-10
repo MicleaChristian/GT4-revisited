@@ -12,6 +12,10 @@ if(GT4R_SWITCH_STAGE STREQUAL "setup")
   # SDL's Switch port has no SDL_GPU backend: the engine's OpenGL ES 3.0 renderer on Mesa.
   set(GT3R_GLES ON CACHE BOOL "" FORCE)
 
+  # The Switch port's own release number, after the game's version (the game shows "0.2.0-nx1.0") and in the Homebrew Menu.
+  set(GT4R_SWITCH_VERSION "1.0" CACHE STRING "The Switch port's release number")
+  set(GT4R_VERSION_SUFFIX "-nx${GT4R_SWITCH_VERSION}" CACHE STRING "Suffix for builds that are not releases, e.g. -dev (empty for releases)")
+
   option(GT4R_SWITCH_THROW_TRACE "Switch test builds: log where each C++ exception is thrown from" OFF)
   if(GT4R_SWITCH_THROW_TRACE)
     add_compile_definitions(GT4R_SWITCH_THROW_TRACE)
@@ -39,7 +43,8 @@ endif()
 # --- after the targets ------------------------------------------------------------------------
 # rename() on the Switch does not replace a file that is there; src/gt4r/app/switch_platform.cpp
 # stands in for it (saves are written beside the old file and renamed over it).
-target_link_options(gt4r PRIVATE -Wl,--wrap=rename)
+# chmod and fchmod are not there at all, and the C++ library's file copy calls them: they do nothing.
+target_link_options(gt4r PRIVATE -Wl,--wrap=rename -Wl,--wrap=chmod -Wl,--wrap=fchmod)
 if(GT4R_SWITCH_THROW_TRACE)
   target_link_options(gt4r PRIVATE -Wl,--wrap=__cxa_throw)
 endif()
@@ -54,7 +59,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
   set(_nro_icon --icon=${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
 endif()
 add_custom_command(TARGET gt4r POST_BUILD
-  COMMAND ${GT4R_NACPTOOL} --create "GT4 Revisited" "${GT4R_SWITCH_AUTHOR}" "${GT4R_VERSION}" ${CMAKE_BINARY_DIR}/gt4r.nacp
+  COMMAND ${GT4R_NACPTOOL} --create "GT4 Revisited" "${GT4R_SWITCH_AUTHOR}" "${GT4R_SWITCH_VERSION}" ${CMAKE_BINARY_DIR}/gt4r.nacp
   COMMAND ${GT4R_ELF2NRO} $<TARGET_FILE:gt4r> ${CMAKE_BINARY_DIR}/gt4r.nro --nacp=${CMAKE_BINARY_DIR}/gt4r.nacp ${_nro_icon}
   COMMENT "Building gt4r.nro"
   VERBATIM)

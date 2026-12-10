@@ -100,3 +100,31 @@ index 65a9e1b..202cfe1 100644
      return true;
  #else
      return false;
+diff --git a/src/race/custom_music.cpp b/src/race/custom_music.cpp
+index d70541a..da5da5a 100644
+--- a/src/race/custom_music.cpp
++++ b/src/race/custom_music.cpp
+@@ -609,7 +609,11 @@ struct Walk {
+     void folder(const fs::path& dir, int depth) {
+         if (depth > MusicLibrary::kMaxDepth || stopped()) return;
+         std::error_code ec;
++#if defined(__SWITCH__)
++        const fs::path canon = dir; // (no links on the SD card, and no canonical paths with a device name)
++#else
+         const fs::path canon = fs::canonical(dir, ec);
++#endif
+         if (ec || !seen_folders.insert(utf8(canon)).second) return; // unreadable, or reached already
+         // In name order, the links after the rest: a file or folder reached both ways is kept
+         // under its own name.
+@@ -640,7 +644,11 @@ struct Walk {
+                 continue;
+             }
+             const u64 size = e.file_size(fe);
++#if defined(__SWITCH__)
++            const fs::path real = p;
++#else
+             const fs::path real = fs::canonical(p, fe);
++#endif
+             if (fe || !seen_files.insert(utf8(real)).second) continue; // the same file again (a second link to it)
+             if (out.size() >= limit) { // one song more than the limit
+                 info.capped = true;
