@@ -104,7 +104,7 @@ TEST(settings_video_round_trip) {
     CHECK(ini.serialize().find("video") == std::string::npos);
     // Every field changed comes back, and only the changed ones are written.
     v.fullscreen = true, v.vsync = false, v.limit_60fps = true, v.show_fps = true, v.dynamic_resolution = true, v.sharp_menu_models = false, v.texture_packs = false, v.quick_loading = false;
-    v.showroom_wheels = !v.showroom_wheels, v.stretch_16_9 = Stretch::Off;
+    v.showroom_wheels = !v.showroom_wheels, v.stretch_16_9 = Stretch::Off, v.sharp_reflections = false;
     v.car_detail = CarDetail::Original; // (neither default)
     v.msaa = 8, v.anisotropy = 16, v.render_scale = 1.25f, v.gamma = 1.15f, v.aspect = gt3r::platform::Aspect::Classic, v.gpu = Gpu::Gles;
     v.split_side_by_side = true;
@@ -113,7 +113,7 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
     CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, render_scale 1.25, dynamic_resolution on, "
-                                      "menu_models console, texture_packs off, car_detail original, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
+                                      "menu_models console, texture_packs off, car_detail original, reflections original, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
     Video{}.save(ini);

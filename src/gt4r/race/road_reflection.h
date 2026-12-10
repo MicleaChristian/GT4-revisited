@@ -12,6 +12,9 @@
 // - the composite stretches (0, 0) .. (w + 0.5 - n, h + 0.5 - n) texels over the frame, n the blur passes;
 // - its color is (+0xC10, +0xC14, +0xC18) x +0xC1C as GS bytes (0x4AA1D8: int(min(c x 128 + 0.5, 255))), the picture
 //   modulated by it: the picture itself holds the scenery at full strength.
+// With Reflection quality High ([video] reflections) ours draws the picture at the 3D picture's resolution: its size to
+// the race view's pixels as the original's to its frame's (640 x 448 a view), with the blur passes that give the original's
+// spread at that size (the engine's race::wet_road_size).
 
 #include "gt4r/base/types.h"
 #include "race/wet_road.h"
@@ -37,6 +40,11 @@ float road_reflection_extent(int size, int blur);
 // The composite's color as the GS bytes the program makes from Env0 +0xC10..+0xC1C (0x4AA1D8).
 std::array<u8, 3> road_reflection_color(ByteSpan env0);
 
+// The composite's texture coordinates along an axis, as fractions of the picture (`at` its size and passes for an original
+// of `size` texels and `blur` passes): the original's 0 .. extent (road_reflection_extent) at the scale, less the extra
+// half-texel steps' drift (passes / 2 texels against the original's blur x scale / 2).
+std::array<float, 2> road_reflection_span(int size, int blur, int at, int passes);
+
 class RoadReflection {
 public:
     RoadReflection();
@@ -54,10 +62,15 @@ public:
     void add_buffer_items(std::vector<gt3r::render::DrawItem>& items, const gt3r::render::Mat4& view, const gt3r::render::Vec3& eye) {
         wet_.add_buffer_items(items, view, eye, {});
     }
-    // The picture and its blur passes; the texture to lay over the frame (null on failure).
+    // The picture and its blur passes; the texture to lay over the frame (null on failure). `pixels`: the race view's 3D
+    // picture (0: the original's size), `frame` the original's view of it (gt3r::race::wet_road_size). Prologue's: the engine's
+    // pass at the original's size.
     SDL_GPUTexture* render(gt3r::render::View3D& view3d, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
                            const gt3r::render::Vec3& eye, const std::vector<gt3r::render::DrawItem>& items,
-                           const gt3r::render::DrawOptions& main);
+                           const gt3r::render::DrawOptions& main, std::array<int, 2> pixels = {},
+                           std::array<float, 2> frame = {640.0f, 448.0f});
+    // The picture's size now (the last render's).
+    std::array<int, 2> picture_size() const { return {at_.size[0], at_.size[1]}; }
     // The frame's items after the scenery: the alpha clear, the mask and the composite. `near`: the view's near plane (metres),
     // past which the clear's and the composite's quads are put (the engine's lie just past 0.1 m, Gran Turismo 3's near
     // plane; Gran Turismo 4's cameras other than a car's own move theirs out with the lens: race::lens_near).
@@ -67,16 +80,19 @@ public:
 private:
     struct Composite {
         gt3r::render::Frustum fr;
+        gt3r::race::WetRoadSize at;
         std::unique_ptr<gt3r::render::GpuModel> quad;
         u64 used = 0;
     };
     const gt3r::render::GpuModel* composite(const gt3r::render::Frustum& fr);
+    void resize(const gt3r::race::WetRoadSize& at); // the blur quads for a picture of `at`
     gt3r::race::WetRoad wet_;
     gt3r::render::GpuContext* ctx_ = nullptr;
     int width_ = 64, height_ = 64, blur_ = 0;
     bool gt4_ = true;
     std::array<u8, 3> color_{128, 128, 128};
-    std::unique_ptr<gt3r::render::GpuModel> blur_quad_;
+    gt3r::race::WetRoadSize at_;                        // the picture's size and blur passes now
+    std::unique_ptr<gt3r::render::GpuModel> blur_quad_[3]; // half a texel right and down, right, down
     Composite composites_[2]; // per view frustum (VR's two eyes)
     u64 uses_ = 0;
 };

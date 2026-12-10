@@ -17,6 +17,7 @@ TEST(driver_character_files) {
     CHECK(race::character_driver_file(0x20, false, 0).empty()); // the cars with a set of their own
     CHECK(race::character_driver_file(1, false, 0) == "character/driver2.mdl");
     CHECK(race::character_driver_file(1, false, 1) == "character/driver.mdl");
+    CHECK(race::character_driver_file(1, false, race::kCharacterFigure) == "character/driver3.mdl"); // every car's figure number
     CHECK(race::character_driver_file(1, false, 5) == "character/driver3.mdl");
     CHECK(race::character_driver_file(2, false, 0) == "character/driver4.mdl");
     CHECK(race::character_driver_file(0xF, true, 0) == "character/driver_mtr.mdl");

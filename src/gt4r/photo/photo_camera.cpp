@@ -172,9 +172,14 @@ void PhotoCamera::drag_by(const Pad& pad) {
     if (x1 <= x0 || z1 <= z0) x0 = z0 = -500, x1 = z1 = 500;
     x0 = std::max(x0, course_.view[0]), x1 = std::min(x1, course_.view[2]);
     z0 = std::max(z0, course_.view[1]), z1 = std::min(z1, course_.view[3]);
-    const float speed = ramp(pad.x != 0 || pad.y != 0);
-    drag_.x += pad.x * speed * pixels_x(6);
-    drag_.z += pad.y * speed * pixels_z(6);
+    if (pad.at) {
+        ramp(false);
+        drag_ = *pad.at;
+    } else {
+        const float speed = ramp(pad.x != 0 || pad.y != 0);
+        drag_.x += pad.x * speed * pixels_x(6);
+        drag_.z += pad.y * speed * pixels_z(6);
+    }
     drag_.x = std::min(std::max(drag_.x, x0), x1);
     drag_.z = std::min(std::max(drag_.z, z0), z1);
     follow(drag_.x, drag_.z);
@@ -233,7 +238,7 @@ bool PhotoCamera::drag_step(Mode mode, bool entered, const Pad& pad) {
         pointer_ = p;
     } else {
         zoom(pad.zoom);
-        car_heading = wrap360(car_heading + pad.turn * 2);
+        car_heading = wrap360(pad.heading ? *pad.heading : car_heading + pad.turn * 2);
         drag_by(pad);
         car = pointer_;
         car_shape = course_.car_shape_at(car, cell);

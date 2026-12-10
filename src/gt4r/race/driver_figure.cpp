@@ -100,6 +100,7 @@ DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::str
         o.program_alpha_test = true;
         o.weighted_reflection = true;
         o.gs_mip_levels = true;
+        o.program_cull = true; // (the boards' programs draw them with culling off: seen from behind too)
         gt3r::scene::Model m = converted.build(o, name + "/driver");
         bool any = false;
         for (const gt3r::scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();

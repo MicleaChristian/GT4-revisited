@@ -833,10 +833,15 @@ vertices, 0.5 m wide) whose symbol `CRANIUM` = 0 draws it at the skeleton's node
 the ten single-seat racers (cockpit kind 0x11, `pscl0001`, `audi0015`...) carry a whole figure:
 `SKINNING` = 0 (the suit, by the bones), `SCAPULA` = 1 (empty), `CRANIUM` = 2 (the helmet). A car
 without a set (0x3B5438, by the info block's cockpit kind) takes a file of `character/`: kind 1
-one of {driver2, driver, driver3} by the car's number mod 3, 2 driver4, 5 and 7 classic1, 6
+one of {driver2, driver, driver3} by the car's figure number mod 3, 2 driver4, 5 and 7 classic1, 6
 classic2, 0x0A driver_nike, 0x0E driver, 0x0F driver_mtr with a co-driver, else driver_nike;
 other kinds none (0x20 never comes here: those cars have their own set). On this disc only
-`cthm0001` (kind 1) and `toyt0030` (0x0F) go that way. `character/driver.mdl`: five models,
+`cthm0001` (kind 1) and `toyt0030` (0x0F) go that way, and the open bodies of `car/open/` (none has a set; the MR-S's
+is kind 1, its roofed body's a board of kind 0x20). **The figure number**: RaceBase::vf38 passes RaceCarModel +0x345C when
+it is 0, 1 or 2, else -1, and then 0x3B5438 takes the car's slot (+0x14) mod 3. Every car is made with +0x345C = 2
+(0x3B4BD0); Arcade's single race (0x111498) and 0x112620 set the player's car to 2, the other race launchers to the game
+object's byte +0x3D0 (❓ not traced), a replay to its record's. So kind 1 is `driver3` (the orange and red suit and red
+helmet), as the original shows on an open MR-S at Tsukuba; `driver` and `driver2` wear white. `character/driver.mdl`: five models,
 `RHAND_BONE` 0 and `LHAND_BONE` 1 (the gloves), `SKINNING` 2, `CRANIUM2` 3, `CRANIUM` 4, 20 bones.
 **Cockpit kind 0 with a set of its own** (`nike0001`, the Nike One; `ford0013`, the Model T, which Single Race refuses):
 0x3B5700 sets RaceCarModel +0x1670 for them (0x38FE30 succeeds), and 0x403260 resets the driver's record and stops there
@@ -863,7 +868,7 @@ StandardComputeDriverPostureCaller → 0x3B19F0 → 0x3B2568, with a flag that i
 0x390F70 → 0x38DB30). The class of a figure by the cockpit kind (0x38D710 ...): 0 none, 0x10 / 0x11 *torso* (the
 single-seaters), 0x20 / 0x21 *board* (the closed cars' head and shoulders), else whole.
 - **A board sits still**: one posture when the car is made (0x3B4040: hands on the wheel, feet on the pedals, the eyes 5 m
-  ahead), in the car's frame. ✔ Every bone of the six closed cars of `03-race/state_before_first_corner_chase`.
+  ahead), in the car's frame. ✔ Every bone of the six closed cars of `03-race/state_before_first_corner_chase`. Its draw program turns culling off (GTM1 command 0x2E), so the board shows from behind as well as from the front and sides; ours keeps that (`DriverModels`, `program_cull`).
 - **A torso moves** (0x3B2708), in the **course's** frame: the legs off, plain hands on the wheel, no twist of the body, the
   head by the gaze. So the feet keep (+-0.089, -0.920, 0) in saved states, as if never posed, and the upper body holds places
   in the course.

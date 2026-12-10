@@ -8,6 +8,7 @@
 #include "render/math3d.h"
 
 #include <functional>
+#include <optional>
 
 namespace gt4r::photo {
 
@@ -24,6 +25,10 @@ struct Pad {
     int zoom = 0;        // +1 wider, -1 closer
     bool confirm = false, cancel = false;             // newly pressed
     bool confirm_held = false, cancel_held = false;
+    // Ours (a finger or the mouse on the map): the place the car or the camera is dragged to, in place of the directions; the
+    // heading the car is turned to (degrees), in place of `turn`.
+    std::optional<Vec2> at;
+    std::optional<float> heading;
 };
 // A stick's byte (0 .. 255) as -1 .. 1 (0x4271F8).
 float stick(int byte);

@@ -338,18 +338,29 @@ sphere map. The race's map is 128 x 256 pixels (race + 0xE330 = 256 from the rac
 exposure, 0x3338A8, back to 256 after it, 0x33393C) of 32-bit color (its frame's format 0): GT4 keeps no 5-bit steps in it. Here the
 engine's cube (128 pixels a face, `env_gt3_lookup`), without `quantize_rgb5`; near the map's middle (what a body facing the camera
 shows) a 128-pixel face holds about as many pixels a degree as the original's map up and down (1.1 against 1.2), twice as many across.
+That is at the original's 448 lines. With Reflection quality High (`[video] reflections`; Original: 128, a photo's 256) the face is 128 (a photo's exposure 256) times the race view's 3D picture lines over the
+original's view's (448; a stacked split half's 224), in steps of 32 pixels, 64 to 1,024 a face on a computer and 512 on a phone or tablet (a photo's too),
+so the map holds as many pixels against the view as the original's against its frame (about 320 at 1080 lines). A new size only
+once the wanted one is three quarters of a step from the size there (the dynamic 3D scale moves in small steps). A larger
+face is blurred to half the original's softness by the engine as each face is
+drawn (`View3D::render_env_cube`'s `blur`, `render::env_cube_blur_passes`): half-texel bilinear passes over each face, up-left
+and down-right by turns, each spreading a quarter texel squared an axis, as many as (size / 128)² / 6 x 0.5 / 0.25 (a
+128-pixel face's texel, sampled bilinearly, spreads 1/6 texel² an axis), at most 16.
 **Its reach**: the original's panels end at a far plane 200 m along each panel's axis, so it reaches 200 m on the axis and further
 off it (about 1,150 m towards the pole, 200 / cos 80 degrees); ours drops slot 5's meshes lying wholly beyond 200 m of the map's
 centre (`draw_distance`), which reaches no further than the original on any axis but draws a mesh that crosses 200 m whole and
-leaves out what lies beyond 200 m towards the pole. 🔎 The panels' own plane needs the engine's cube drawn as the original's three
+leaves out what lies beyond 200 m towards the pole. Reflection quality High (`[video] reflections`) draws to 600 m. 🔎 The panels' own plane needs the engine's cube drawn as the original's three
 panels (an engine change, not made).
 
 ### Road reflection (slots 9, 13, 50)
 
 Code: `CourseScene::reflection_course` hands slots 9, 10, 13 and 14 to the shared engine's pass
 (`engine/gt3r/src/race/wet_road.*`) as a course file of its layout; slot 50's sky is drawn into
-the buffer first. `race::RoadReflection` (`src/gt4r/race/road_reflection.*`) runs that pass
-without its blur and does GT4's blur passes and composite (below). Not drawn: the lamp streaks. The engine lays the alpha clear and the composite
+the buffer first. `race::RoadReflection` (`src/gt4r/race/road_reflection.*`) draws that pass's
+picture without its blur (with Reflection quality High at the 3D picture's resolution; Original
+keeps the game's size) and does GT4's blur passes and composite (below), with the cars' lamp
+streaks (`race::ReflectionStreaks`, `src/gt4r/race/reflection_streaks.*`) drawn into its buffer
+after the mirrored cars. The engine lays the alpha clear and the composite
 on quads just past 0.1 m from the camera (Gran Turismo 3's near plane); Gran Turismo 4's cameras other than a car's own move
 their near plane out with the lens (`race::lens_near`: the replay cameras, the start and scenic shots, the scene behind the
 menus), so `RoadReflection::add_frame_items` scales those quads about the camera past the view's own near plane.
@@ -368,6 +379,21 @@ the full scenery.
 - Mirrored cars (flag bit 16) and lamp streaks (bit 17, the picture of slot 40) go in, then the
   blur passes (+0xC2C). The race view mirrors each car (but the in-car view's own) in the plane
   of the road under its wheels (`CarVisual::add_mirror_items`, the shadows' plane without the lift).
+- **The lamp streaks** (RacePS2Base::vf114 0x341A30, from vf111 after the mirrored cars when bit 17 is set): 13 courses
+  (`lasvegas`, `paris_rally` and `r_paris_rally`, the four Route 5s, `ss_fremont`, `ss_gion`, `ss_sanmarco`, `ss_shibuya`,
+  `ss_times`, `tsukuba_wet`). Their settings, Env0 +0xE60..+0xE7C (0x398918 -> 0x3B8DA0): a color (+0xE60..+0xE68) x a
+  gain (+0xE6C), a half-width facing the eye and side on (+0xE70, +0xE74), the most the near end lies from the lamp
+  (+0xE78) and the far end (+0xE7C). Most of the 13: 1 1 0.8 (Paris, Route 5) or 1 1 1 x 0.3 .. 0.4, 0.5 / 0.5, 1.0, 0.5;
+  `ss_gion` 0.3 0.3 0.2 x 0.3, 0.69 / 0.5, 0.4, 1.8; `tsukuba_wet` 1 1 1 x 1.0, 0.3 / 0.25, 0, 0.06. Each car not skipped
+  for the mirrored cars is mirrored in the plane under its wheels (RaceCarModel::vf35 0x3905B0) and its lamps listed
+  (vf37 0x391470; none with its lamps off): the lit list at 1 (a flashing lamp at its pattern's strength, 0x3916E0), the
+  brake lamps while the brake's ramp is above 0 (a fading lamp at the ramp, the others at 1 while braking; spoiler lamps
+  not with the stock spoiler gone), the tail lamps at 0.3. Per lamp (0x3B8EA0), in eye space with L the lamp's place, U
+  the car's y axis and D the lamp's third axis (+0x20): none when L.z + 0.5 > 0 or c = D . L / |L| < 0; a strip in the
+  plane z = L.z + 0.5 about the lamp's point there, (L.x, L.y) (L.z + 0.5) / L.z, half-width ((+0xE70 - +0xE74) c +
+  +0xE74) x the lamp's +0x40 across (-U.y, U.x), from min(the lamp's y, +0xE78) to +0xE7C along U (texture u 0 .. 1
+  across, v 0 .. 1 along, 0x6A2660); its color the lamp's (+0x54) x its strength x c x the course's, held to 255 (128 =
+  1.0) on slot 40's picture (a 32 x 64 Tex1), added (ALPHA 0x68, FIX 128) without depth writes.
 - The buffer is put on the road with the blend mode +0xC20 and the color (+0xC10, +0xC14,
   +0xC18) x +0xC1C (gain 0.5 on 74 courses; dry Tsukuba 1 1 1 x 0.5, wet Tsukuba 0.9 0.9 0.85
   x 1.0 with mode 0x54).
@@ -390,7 +416,24 @@ the full scenery.
   bytes int(min(c x 128 + 0.5, 255)) (0x4AA1D8; the dump: 64 64 64), the buffer's texel modulated
   by it. The buffer itself holds the scenery at full strength. Over the 110 US courses: 64 64 64 on 72,
   90 90 90 on 9, 0 0 0 on 6; blur 0 on 74, 1 to 8 on 36 (test `road_reflection_courses_disc`).
-- Ours: the buffer and mask are the engine's; the blur and the composite's texture coordinates and
+- Ours: with Reflection quality High (Settings → Display, `[video] reflections`; Original: the program's size and passes)
+  the buffer is drawn at the 3D picture's resolution (Gran Turismo 4's discs;
+  the engine's `race::wet_road_size`, `engine/gt3r/src/race/wet_road.h`): along each axis +0xC24 / +0xC28 times the race view's pixels over
+  the original's view of its 640 x 448 frame (a split screen's half: 640 x 224 stacked, 320 x 448
+  side by side), so the picture is as fine against the view as the original's is against its frame
+  (dry Tsukuba's 64 x 64 is 192 x 154 at 1920 x 1080). The blur keeps the original's spread on screen:
+  its n passes of half a texel right and down (a spread of n / 4 texels squared) become n x s^2
+  half-texel steps along an axis s times as fine, both axes together as the original's passes and
+  the rest along the finer one, at most 24 an axis (past that the scale is held to sqrt(24 / n)).
+  The steps filter as the GS does (each lerp truncated, about a level of light lost a step) only at
+  the original's size; a larger picture's filter plainly with nothing truncated (the engine's
+  `DrawItem::exact_texel`), so the many steps lose no light. The
+  steps' drift past the original's (n x s / 2 texels) is taken off the composite's texture
+  coordinates, which are the original's 0 .. w + 0.5 - n at the scale
+  (`race::road_reflection_span`), so the picture lies on the road where the original's does. The
+  size follows the dynamic 3D scale past a tenth of the picture's size, and goes back to the
+  original's exactly at the original's resolution. Prologue's runs the engine's pass at its own
+  size. The mask is the engine's; the blur and the composite's texture coordinates and
   color are the program's (Gran Turismo 4's discs; Prologue's runs the engine's pass as it is, its Env0
   holding other values there: 0 0 0 on 60 of its 62 courses). Checked on dry Tsukuba at the dump's eye: the reflection's added light
   now lines up with the original's (best shift 0, 0; Gran Turismo 3's composite put it half a

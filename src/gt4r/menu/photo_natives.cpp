@@ -231,10 +231,12 @@ void step_photo_map(Runtime& rt, PhotoShoot& s) {
     constexpr u32 kYes = Runtime::Pad::kCross | Runtime::Pad::kCircle, kNo = Runtime::Pad::kTriangle | Runtime::Pad::kSquare;
     in.confirm = pressed(kYes), in.cancel = pressed(kNo);
     in.confirm_held = held(kYes), in.cancel_held = held(kNo);
+    in.at = s.touch_at, in.heading = s.touch_heading;
 
     const bool entered = s.mode != s.last_mode;
     const bool was_allowed = cam.camera_allowed();
     const float before = cam.base_length;
+    if (s.touch_length) cam.set_base_length(std::clamp(*s.touch_length, cam.least_length(), cam.most_length()));
     const bool on_page = rt.current_page() == map->page();
     apply_photo_lens(s);
     const bool done = cam.step(on_page ? s.mode : photo::Mode::None, entered, in);

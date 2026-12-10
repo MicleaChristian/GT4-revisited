@@ -19,6 +19,7 @@ MenuSound::MenuSound(std::shared_ptr<SoundLibrary> library, SoundDriver& driver,
     : library_(std::move(library)), driver_(driver), streams_(std::move(streams)) {}
 
 bool MenuSound::play(const std::string& name) {
+    last_ = {};
     const sound::EffectEntry* e = library_->effects().find(name);
     if (!e) return false;
     const std::shared_ptr<const sound::InstBank> bank = library_->effect_bank(e->bank);
@@ -26,9 +27,9 @@ bool MenuSound::play(const std::string& name) {
     SoundParams p;
     p.left = p.right = effect_option_ * library_->levels().level(kStereo, sound::VolumeTable::Menu);
     p.priority = kMenuPriority;
-    if (e->sequence) return driver_.play_effect(bank, e->index, e->key, p) != 0;
+    if (e->sequence) return (last_ = {driver_.play_effect(bank, e->index, e->key, p), false}).id != 0;
     // An effect that is a held note (the race's): one note, left to ring.
-    return driver_.note_on(bank, e->index, p) != 0;
+    return (last_ = {driver_.note_on(bank, e->index, p), true}).id != 0;
 }
 
 void MenuSound::load(const std::string& group) {

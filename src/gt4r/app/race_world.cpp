@@ -37,6 +37,7 @@
 #include "gt4r/race/light_model.h"
 #include "gt4r/race/mod_car_body.h"
 #include "gt4r/race/pit_scene.h"
+#include "gt4r/race/reflection_streaks.h"
 #include "gt4r/race/road_reflection.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/race/start_rule.h"
@@ -83,6 +84,9 @@ using RVec = render::Vec3;
 
 constexpr float kStep = 1.0f / 60;
 constexpr float kPi = 3.14159265f;
+// The most pixels a face of the cars' reflection cube has at the 3D picture's resolution: 1024 on a computer, 512 on a phone
+// or tablet (a photo's too).
+int env_cube_max() { return gt3r::platform::is_mobile() ? 512 : 1024; }
 
 // A car being made for the race: what it is made from, and its shapes once decoded.
 struct CarJob {
@@ -191,6 +195,8 @@ struct RaceWorld::Impl {
         gt3r::race::SceneryFade fade; // the scenery models it draws (GT4's list, models coming and going dithered: docs/formats/course.md "Visibility lists")
         std::unique_ptr<render::View3D> view, mirror;
         bool env_ready = false;
+        int env_size = 0; // the cars' reflection cube's pixels a face now
+        int cube_blur_passes = -1; // (Reflection quality High: the cube's blur, logged when it changes)
         int frame = 0;
     };
     std::array<ViewState, 2> views;
@@ -214,6 +220,9 @@ struct RaceWorld::Impl {
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
     bool leaf_ground = false;                       // the road has ground with leaves on it
     race::RoadReflection wet; // the road reflection (GT4's blur and composite over the shared engine's picture)
+    race::ReflectionStreaks streaks; // the cars' lamp streaks in it
+    std::vector<std::vector<race::StreakLamp>> streak_lamps; // per car, this view's
+    std::vector<race::ReflectionStreaks::Car> streak_cars;
     std::vector<race::CarLight> lights; // the cars', this frame
     race::CarLight ghost_light;         // the ghost's
     // The drivers that move (race/driver_figure.h): a car's figures and what each does.
@@ -375,7 +384,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             if (setup.drivers && car::CarFile::is_car(*file) && !car::CarFile::parse(*file).driver) try {
                     // A car without a driver of its own: a character file by its cockpit kind (0x3B5438).
                     const race::CockpitBytes cp = race::read_cockpit_bytes(*file);
-                    const std::string path = race::character_driver_file(cp.kind, cp.co_driver, int(index));
+                    const std::string path = race::character_driver_file(cp.kind, cp.co_driver, race::kCharacterFigure);
                     if (!path.empty()) {
                         auto [it, fresh] = character_files.try_emplace(path);
                         if (fresh) it->second = app.vfs()->read(path);
@@ -528,7 +537,12 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         lit[0x11] = u8(lit[0x11] | 0x80);
         m.car_lamps_lit.load(app.renderer(), &gpu, lit, flare);
     }
-    if (setup.reflection && !course_->reflection_course().empty()) m.wet.load(gpu, *app.vfs(), course_->reflection_course(), env0, !(app.db() && app.db()->prologue()));
+    if (setup.reflection && !course_->reflection_course().empty()) {
+        const bool gt4 = !(app.db() && app.db()->prologue());
+        m.wet.load(gpu, *app.vfs(), course_->reflection_course(), env0, gt4);
+        // The cars' lamp streaks in it (Env0 +0x10 bit 17, slot 40's picture; Prologue's pass is not read).
+        if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
+    }
     if (setup.smoke) {
         m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke));
         m.smoke_fog = env0.size() >= 0x14 && (rd32(env0, 0x10) & 0x40000) != 0;
@@ -2065,13 +2079,40 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             render::DrawOptions eo = draw_options(*course_, far, !app_.db()->prologue());
             race::draw_below_picture_scale(eo, scale);
             eo.env_cube = nullptr;
-            eo.draw_distance = 200, eo.far_clip = 0;
+            // The original's 200 m (its panels' far plane); Reflection quality High ([video] reflections) three times that.
+            eo.draw_distance = app_.video().sharp_reflections ? 600.0f : 200.0f, eo.far_clip = 0;
             eo.fog = false;
             eo.quantize_rgb5 = false;
             for (float& c : eo.clear) c = 0;
             eo.clear[3] = 1;
-            const int size = lens_ && lens_->photo_map ? 256 : 128;
-            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
+            // Its size at the 3D picture's resolution: the original's 128 (256 for a photo's) times the view's lines over the
+            // original's view's (448; a stacked split half's 224), in steps of 32 pixels, at least 64 and at most env_cube_max
+            // a face (1024 on a computer, 512 on a phone or tablet, a photo's too). A new size only past three quarters of a step from the
+            // one there (the dynamic 3D scale moves in small steps, and each size makes a new cube).
+            const int base = lens_ && lens_->photo_map ? 256 : 128;
+            int size = base; // (Reflection quality Original: the game's)
+            if (const int ph = v.view->pixel_height(); ph > 0 && app_.video().sharp_reflections) { // ([video] reflections)
+                const float view_lines = split && aspect > 2.0f ? 224.0f : 448.0f;
+                const float want = float(base) * float(ph) / view_lines;
+                const int most = env_cube_max();
+                size = v.env_size;
+                if (size <= 0 || std::fabs(want - float(size)) > 24.0f)
+                    size = std::clamp(int(std::lround(want / 32.0f)) * 32, 64, most);
+                size = std::clamp(size, 64, most);
+            }
+            v.env_size = size;
+            // High's cube blurred to half the original 128-pixel cube's softness, by the engine as each face is drawn
+            // (render::env_cube_blur_passes).
+            int blur = 0;
+            if (app_.video().sharp_reflections) {
+                constexpr float kCubeSoftness = 0.5f;
+                blur = render::env_cube_blur_passes(size, 128, kCubeSoftness);
+                if (blur != v.cube_blur_passes)
+                    LOG_INFO("Cube blur: %d pass(es) a face at %d pixels (%.2f of the original's softness)", blur, size, double(kCubeSoftness));
+                v.cube_blur_passes = blur;
+            }
+            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu, blur))
+                o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
     if (first_view) m.lamps.tick(kStep);
@@ -2095,13 +2136,30 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             for (size_t i = 0; i < std::min(cars.size(), car_visuals_.size()); ++i)
                 if (int(i) != hidden) car_visuals_[i]->add_mirror_items(m.wet_items, cars[i], pose.eye, m.motion(i), all_nearest());
         m.wet.add_buffer_items(m.wet_items, pose.view, pose.eye);
+        // The cars' lamp streaks, each car mirrored in the plane under its wheels (RacePS2Base::vf114, after the mirrored cars).
+        if (m.streaks.active() && !cars_hidden_) {
+            const size_t n = std::min(cars.size(), car_visuals_.size());
+            m.streak_lamps.resize(n), m.streak_cars.clear();
+            for (size_t i = 0; i < n; ++i) {
+                render::Mat4 mirror;
+                if (int(i) == hidden || !car_visuals_[i]->road_mirror(cars[i], mirror)) continue;
+                car_visuals_[i]->streak_lamps(m.brake_ramp(i, cars[i]), cars[i].brake_lamps, m.streak_lamps[i]);
+                if (!m.streak_lamps[i].empty()) m.streak_cars.push_back({mirror * car_visuals_[i]->body_matrix(cars[i]), &m.streak_lamps[i]});
+            }
+            m.streaks.add_items(m.wet_items, pose.view, m.streak_cars);
+        }
         // (GT4's at full strength: the composite's color weighs it, Env0 +0xC10..+0xC1C. Prologue's at the engine's composite.)
         if (!m.wet.gt4())
             for (render::DrawItem& it : m.wet_items) it.tint = course_->reflection_gain();
         race::light_at_picture_scale(m.wet_items, 0, course_->color_scale());
         render::DrawOptions wo = draw_options(*course_, far, !app_.db()->prologue());
         race::draw_below_picture_scale(wo, course_->color_scale());
-        if (SDL_GPUTexture* t = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo)) {
+        // The picture at the 3D picture's resolution, as the original's to its view of the 640 x 448 frame (a split screen's
+        // half: a stacked one 640 x 224, side by side 320 x 448). (The view's last picture: this one's size but for a change.)
+        // Reflection quality Original ([video] reflections): the game's size.
+        const std::array<int, 2> pixels = app_.video().sharp_reflections ? std::array{view3d.pixel_width(), view3d.pixel_height()} : std::array{0, 0};
+        const std::array<float, 2> frame = !split ? std::array{640.0f, 448.0f} : rect.w > 2.0f * rect.h ? std::array{640.0f, 224.0f} : std::array{320.0f, 448.0f};
+        if (SDL_GPUTexture* t = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo, pixels, frame)) {
             std::vector<render::DrawItem> frame;
             m.wet.add_frame_items(frame, pose.view, frustum, t, pose.near);
             race::scenery_multiply(frame, 0, frame.size(), course_->scenery_fix());
