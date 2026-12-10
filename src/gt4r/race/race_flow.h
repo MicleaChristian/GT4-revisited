@@ -9,6 +9,7 @@
 #include "gt4r/race/simulation.h"
 
 #include <algorithm>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -265,6 +266,61 @@ private:
     int leader_laps_ = 0;
     bool time_limit_ = false;
     Words words_;
+};
+
+// The visit's best lap or test run (RaceOrganization +0x928 .. +0x968: up to 16 section times and
+// the run's total time, updated by 0x35E550 -> 0x3C0CC8 -> 0x3BB8C8 independently of the ghost
+// recorder so pace-car training tests and runs with the ghost switched off still post sector and
+// finish diffs via 0x35E6B0 and 0x35E740).
+struct BestRunRecord {
+    static constexpr size_t kMaxSections = 16;
+
+    s64 total_ms = -1;                 // best run's total or lap time (-1 none yet)
+    std::vector<s64> sections;         // best run's cumulative time at each section (-1 not passed)
+    std::vector<s64> current_sections; // current lap or run's section times so far
+
+    void clear_all() {
+        total_ms = -1;
+        sections.clear();
+        current_sections.clear();
+    }
+    void begin_run() { current_sections.clear(); }
+
+    // Compare a section crossing against the best run's time at `section` (0x35E6B0).
+    std::optional<s64> section_diff(size_t section, s64 ms) const {
+        if (section >= kMaxSections || ms < 0 || section >= sections.size() || sections[section] < 0) return std::nullopt;
+        return ms - sections[section];
+    }
+
+    // Record the current run's time at `section` (0x35E428 -> 0x3C0C60 -> 0x3B6A00).
+    void record_section(size_t section, s64 ms) {
+        if (section >= kMaxSections || ms < 0) return;
+        if (current_sections.size() <= section) current_sections.resize(section + 1, -1);
+        current_sections[section] = ms;
+    }
+
+    // Compare a finished run or lap against the best run's total time (0x35E740).
+    std::optional<s64> finish_diff(s64 ms) const {
+        if (ms <= 0 || total_ms <= 0) return std::nullopt;
+        return ms - total_ms;
+    }
+
+    // Commit a completed lap or passed test run (0x35E550 -> 0x3C0CC8 -> 0x3BB8C8).
+    bool finish(s64 ms) {
+        if (ms <= 0) return false;
+        if (total_ms <= 0 || ms < total_ms) {
+            total_ms = ms;
+            sections = current_sections;
+            return true;
+        }
+        return false;
+    }
+
+    // Replace the best run from a loaded ghost or logger lap.
+    void load(s64 ms, std::vector<s64> secs = {}) {
+        total_ms = ms;
+        sections = std::move(secs);
+    }
 };
 
 // The results page's time for a row: " M'SS.mmm" for the winner (`plus` false), "+M'SS.mmm" for a gap.

@@ -1072,3 +1072,42 @@ TEST(race_flow_goal_places_and_laps) {
     CHECK(first.car(0).finished && !first.car(1).finished && first.place(0) == 1);
     CHECK(first.car(0).last_lap_ms < 0);
 }
+
+TEST(race_best_run_record) {
+    race::BestRunRecord best;
+    // First attempt (1'50.000): no prior best to compare against.
+    best.begin_run();
+    CHECK(!best.section_diff(0, 35000).has_value());
+    best.record_section(0, 35000);
+    CHECK(!best.section_diff(1, 72000).has_value());
+    best.record_section(1, 72000);
+    CHECK(!best.finish_diff(110000).has_value());
+    CHECK(best.finish(110000));
+    CHECK(best.total_ms == 110000 && best.sections.size() == 2 && best.sections[0] == 35000 && best.sections[1] == 72000);
+
+    // Second attempt (1'49.000): improves at T1, T2, and finish (-0'01.000), becoming the new best.
+    best.begin_run();
+    CHECK(best.section_diff(0, 34500) == -500);
+    best.record_section(0, 34500);
+    CHECK(best.section_diff(1, 71200) == -800);
+    best.record_section(1, 71200);
+    CHECK(best.finish_diff(109000) == -1000);
+    CHECK(best.finish(109000));
+    CHECK(best.total_ms == 109000 && best.sections[0] == 34500 && best.sections[1] == 71200);
+
+    // Third attempt (1'52.000): slower run shows positive diffs and keeps the 1'49.000 record intact.
+    best.begin_run();
+    CHECK(best.section_diff(0, 35100) == 600);
+    best.record_section(0, 35100);
+    CHECK(best.finish_diff(112000) == 3000);
+    CHECK(!best.finish(112000));
+    CHECK(best.total_ms == 109000 && best.sections[0] == 34500 && best.sections[1] == 71200);
+
+    // Out-of-range section (>= 16) is ignored, and clear_all resets the visit's best.
+    best.record_section(race::BestRunRecord::kMaxSections, 10000);
+    CHECK(!best.section_diff(race::BestRunRecord::kMaxSections, 10000).has_value());
+    best.load(95000, {30000, 62000});
+    CHECK(best.total_ms == 95000 && best.section_diff(1, 61500) == -500);
+    best.clear_all();
+    CHECK(best.total_ms == -1 && best.sections.empty() && !best.finish_diff(95000).has_value());
+}
