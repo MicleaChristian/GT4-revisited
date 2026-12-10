@@ -38,7 +38,6 @@
 #include "gt4r/race/mod_car_body.h"
 #include "gt4r/race/pit_scene.h"
 #include "gt4r/race/road_reflection.h"
-#include "gt4r/race/cube_blur.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/race/start_rule.h"
 #include "gt4r/settings/wheel_choice.h"
@@ -196,8 +195,7 @@ struct RaceWorld::Impl {
         std::unique_ptr<render::View3D> view, mirror;
         bool env_ready = false;
         int env_size = 0; // the cars' reflection cube's pixels a face now
-        std::unique_ptr<race::CubeBlur> cube_blur; // (Reflection quality High: race/cube_blur.h)
-        int cube_blur_passes = -1;
+        int cube_blur_passes = -1; // (Reflection quality High: the cube's blur, logged when it changes)
         int frame = 0;
     };
     std::array<ViewState, 2> views;
@@ -2094,22 +2092,19 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
                 size = std::clamp(size, 64, most);
             }
             v.env_size = size;
-            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) {
-                o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
-                // High's cube blurred as soft as `[video] cube_blur` of the original's (default a half; 0: none).
-                if (app_.video().sharp_reflections && app_.gpu()) {
-                    float amount = 0.5f;
-                    if (const auto s = app_.config().get("video", "cube_blur")) amount = std::strtof(s->c_str(), nullptr);
-                    const int passes = race::cube_blur_passes(size, amount);
-                    if (passes != v.cube_blur_passes)
-                        LOG_INFO("Cube blur: %d pass(es) a face at %d pixels (%.2f of the original's softness)", passes, size, double(amount));
-                    v.cube_blur_passes = passes;
-                    if (passes > 0) {
-                        if (!v.cube_blur) v.cube_blur = std::make_unique<race::CubeBlur>(*app_.gpu());
-                        v.cube_blur->apply(*v.view, v.view->env_cube(), size, passes);
-                    }
-                }
+            // High's cube blurred as soft as `[video] cube_blur` of the original 128-pixel cube's (default a half; 0: none),
+            // by the engine as each face is drawn (render::env_cube_blur_passes).
+            int blur = 0;
+            if (app_.video().sharp_reflections) {
+                float amount = 0.5f;
+                if (const auto s = app_.config().get("video", "cube_blur")) amount = std::strtof(s->c_str(), nullptr);
+                blur = render::env_cube_blur_passes(size, 128, amount);
+                if (blur != v.cube_blur_passes)
+                    LOG_INFO("Cube blur: %d pass(es) a face at %d pixels (%.2f of the original's softness)", blur, size, double(amount));
+                v.cube_blur_passes = blur;
             }
+            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu, blur))
+                o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
     if (first_view) m.lamps.tick(kStep);

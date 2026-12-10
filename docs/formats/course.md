@@ -342,9 +342,10 @@ That is at the original's 448 lines. With Reflection quality High (`[video] refl
 original's view's (448; a stacked split half's 224), in steps of 32 pixels, 64 to 1,024 a face on a computer and 512 on a phone or tablet (a photo's too),
 so the map holds as many pixels against the view as the original's against its frame (about 320 at 1080 lines). A new size only
 once the wanted one is three quarters of a step from the size there (the dynamic 3D scale moves in small steps). A larger
-face is blurred towards the original's softness (`race::CubeBlur`, `[video] cube_blur`, default 0.5 of it, 0 none): half-texel
-bilinear passes over each face, up-left and down-right by turns, each spreading a quarter texel squared an axis, as many as
-(size / 128)² / 6 x the amount / 0.25 (a 128-pixel face's texel, sampled bilinearly, spreads 1/6 texel² an axis), at most 16.
+face is blurred towards the original's softness (`[video] cube_blur`, default 0.5 of it, 0 none) by the engine as each face is
+drawn (`View3D::render_env_cube`'s `blur`, `render::env_cube_blur_passes`): half-texel bilinear passes over each face, up-left
+and down-right by turns, each spreading a quarter texel squared an axis, as many as (size / 128)² / 6 x the amount / 0.25 (a
+128-pixel face's texel, sampled bilinearly, spreads 1/6 texel² an axis), at most 16.
 **Its reach**: the original's panels end at a far plane 200 m along each panel's axis, so it reaches 200 m on the axis and further
 off it (about 1,150 m towards the pole, 200 / cos 80 degrees); ours drops slot 5's meshes lying wholly beyond 200 m of the map's
 centre (`draw_distance`), which reaches no further than the original on any axis but draws a mesh that crosses 200 m whole and

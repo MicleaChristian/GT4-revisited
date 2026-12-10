@@ -24,7 +24,7 @@
 //   car_detail = full        ; original: the game's | high: more than that while the frame rate holds | full: every car's nearest model
 //                            ; (phones and tablets: high)
 //   reflections = high       ; high: the road's and the cars' reflection pictures at the 3D resolution, the cars' to 600 m,
-//                            ; the cars' cube blurred to half the original's softness (race/cube_blur.h)
+//                            ; the cars' cube blurred to half the original's softness (View3D::render_env_cube)
 //                            ; | original: the game's sizes, the cars' to 200 m
 //   showroom_wheels = on     ; on: cars up close in races get the car menus' rims and tires (phones and tablets: off)
 
