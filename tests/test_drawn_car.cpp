@@ -73,6 +73,39 @@ TEST(drawn_car_rides_its_suspension) {
     }
 }
 
+// Three-wheelers (layout kind 2: physics wheels 0 = front center, 1 = rear left, 2 = rear right) map into the
+// body's four wheel slots via RaceCarParamSponsor::vf2 (0x3D6C18: {0, 0, 1, 2}), so visual slots 0, 2 and 3
+// sit at front center, rear left and rear right respectively.
+TEST(drawn_car_three_wheeler_wheel_slots) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    for (const char* label : {"patent_motor_wagen_886", "midget_mp5_63"}) {
+        const std::string car = label;
+        const auto s = sim::Session::open(*disc, "tsukuba", std::span<const std::string>(&car, 1));
+        CHECK(s->wheel_layout(0).kind == 2 && s->wheel_layout(0).count == 3);
+        race::CarInput in{};
+        in.throttle = 1.0f;
+        for (int i = 0; i < 60; ++i) s->step_once(std::span<const race::CarInput>(&in, 1));
+        const race::CarState& c = s->cars()[0];
+        const gt3r::render::Vec3 right{c.right.x, c.right.y, c.right.z};
+        const gt3r::render::Vec3 fwd{c.forward.x, c.forward.y, c.forward.z};
+        auto lateral = [&](int slot) {
+            return gt3r::render::dot({c.wheels[slot].center.x - c.position.x, c.wheels[slot].center.y - c.position.y, c.wheels[slot].center.z - c.position.z}, right);
+        };
+        auto longitudinal = [&](int slot) {
+            return gt3r::render::dot({c.wheels[slot].center.x - c.position.x, c.wheels[slot].center.y - c.position.y, c.wheels[slot].center.z - c.position.z}, fwd);
+        };
+        // Slot 0: front center; slot 2: rear left (negative lateral); slot 3: rear right (positive lateral).
+        CHECK(std::fabs(lateral(0)) < 0.05f && longitudinal(0) > 0.3f);
+        CHECK(lateral(2) < -0.3f && longitudinal(2) < -0.3f);
+        CHECK(lateral(3) > 0.3f && longitudinal(3) < -0.3f);
+        CHECK(std::fabs(lateral(2) + lateral(3)) < 0.05f);
+        CHECK(std::fabs(c.wheels[0].spin - c.wheels[1].spin) < 1e-5f);
+    }
+}
+
 // The ground the shadows lie on is the road under the wheels, a car in the air too: the simulation's ground heights where
 // the state gives them, else the highest surface at or below each wheel's center, else the tire's lowest point
 // (race::wheel_ground; docs/formats/model.md "A car in a race").
