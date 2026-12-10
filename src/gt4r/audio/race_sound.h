@@ -70,6 +70,25 @@ bool racing_music(RaceMusic kind);
 const char* race_start_group(RaceMusic kind);
 const char* race_goal_group(RaceMusic kind);
 
+// B-spec's position-change chime (0x3D9A80 -> 0x3D9104 -> 0x393548: effect 0x30 "chime" at the
+// menus' effect level). Compares the race order once per frame while B-spec is active; returns true
+// when any car changes place and the race clock is at least 1,000 ms (0x3E8).
+struct BspecOrderChime {
+    std::vector<size_t> order;
+    void reset() { order.clear(); }
+    bool step(std::span<const size_t> current, s64 race_time_ms) {
+        if (current.empty()) return false;
+        if (order.size() != current.size()) {
+            order.assign(current.begin(), current.end());
+            return false;
+        }
+        bool changed = false;
+        for (size_t i = 0; i < current.size(); ++i)
+            if (order[i] != current[i]) order[i] = current[i], changed = true;
+        return changed && race_time_ms >= 1000;
+    }
+};
+
 class RaceSound {
 public:
     RaceSound(gt3r::Vfs& vfs, gt3r::VoiceMixer& mixer, SoundDriver& driver, std::shared_ptr<SoundLibrary> library, const RaceSoundTables& tables,

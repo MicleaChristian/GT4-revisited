@@ -780,6 +780,11 @@ course's emitters by list.
   game (0x4363A0) has every flag on and 115; so do the original's saved states, the record at
   0x9A6290 and its copies). Menu effects in a race: menu_se / 128 × sdvol level 3.
   `audio::race_sound_options` reads them from the game state's options.
+- **B-spec sounds** (0x3D8DB8 → 0x393548: menu effects at `menu_se / 128 × sdvol` level 3, center pan, max priority):
+  - `chime` (48, `sound/gt4count.ins` seq 9) whenever the race order changes while B-spec is active and the race clock is at least 1,000 ms (0x3D9A80 → 0x3D9104).
+  - `cursor` (2) when changing pace (0x3D9838 → 0x3D9D88 / 0x3D9DB0), pressing L1 or changing Race Monitor speed (0x3D9664, 0x3D9FB8, 0x3DA008), toggling the Race Monitor map (0x3D96D0), or switching the followed car in Race Monitor (0x3D9E88 / 0x3D9F20).
+  - `ok` (6) when toggling overtake (0x3D9DD8), toggling pit-in (0x3D9E30), or switching between live view, help strip, and Race Monitor (0x3D9C20).
+  - `disable` (3) when a B-spec command or Race Monitor action is rejected (pace already at 1 or 5, view speed at 1x or 3x, pit-in unavailable, or commands blocked during a pit stop / after finish).
 - **Pit sounds** (0x393428: an effect of the index by its number in the name table 0x623A78, key 0x40, at the
   master's level × the given level, pitch 1; 0x3934A0 the same held, by a handle): the pit scene 0x3CFA98 for each car's
   box, for the car it shows (the scene's +0x10000 - 0x6988 🔎): `wheelgun` (67), `dropnut` (63), `droptire` (64) and

@@ -2771,8 +2771,20 @@ public:
     // player's car (RaceWorld::command).
     bool watched() const { return watched_; }
     bool bspec_overtaking() const { return overtake_steps_ > 0; }
-    void bspec_pace(int step) { mail_.command = {4, u8(std::clamp(bspec_pace_ + step, 1, 5) - 1)}; }
-    void bspec_overtake() { mail_.command = {5, u8(overtake_steps_ > 0 ? 0 : 1)}; }
+    bool bspec_pace(int step) {
+        if (!watched_ || flow_.player_finished() || world_->pit_stage(0) != 0) return false;
+        const int cur = mail_.command[0] == 4 ? int(mail_.command[1]) + 1 : bspec_pace_;
+        const int next = std::clamp(cur + step, 1, 5);
+        if (next == cur) return false;
+        mail_.command = {4, u8(next - 1)};
+        return true;
+    }
+    bool bspec_overtake() {
+        if (!watched_ || flow_.player_finished() || world_->pit_stage(0) != 0) return false;
+        const bool cur = mail_.command[0] == 5 ? mail_.command[1] != 0 : overtake_steps_ > 0;
+        mail_.command = {5, u8(!cur)};
+        return true;
+    }
     void pit_choose(u8 front, u8 rear, bool fuel) { mail_.pit = {1, front, rear, u8(fuel)}; }
     void stop_refuel() { mail_.pit = {2, 0xFF, 0xFF, 0}; }
     void bspec_display() { bspec_help_ = !bspec_help_; }
@@ -3594,11 +3606,15 @@ public:
     const race::RaceFlow& shown_flow() const { return replaying_ ? replay_flow_ : flow_; }
 
     // B-spec's pit command (Circle: 0x3F19E0's command 6) for the player's car.
-    void bspec_pit() {
-        // Not before the car's first crossing (F +0x4AC) nor on its last lap (0x343C20).
-        if (!watched_ || flow_.car(0).counter <= 0 || (setup_.laps > 0 && flow_.car(0).counter >= setup_.laps)) return;
-        mail_.command = {6, u8(!world_->pit_requested(0))};
+    bool bspec_pit() {
+        // Not before the car's first crossing (F +0x4AC), on its last lap (0x343C20), in the pits, or after the finish.
+        if (!watched_ || flow_.player_finished() || world_->pit_stage(0) != 0 || flow_.car(0).counter <= 0 ||
+            (setup_.laps > 0 && flow_.car(0).counter >= setup_.laps))
+            return false;
+        const bool cur = mail_.command[0] == 6 ? mail_.command[1] != 0 : world_->pit_requested(0);
+        mail_.command = {6, u8(!cur)};
         LOG_INFO("Drive: B-spec pit command at %.1f s", double(flow_.time_ms()) / 1000);
+        return true;
     }
     int pit_message() const { return world_->pit_message(0); }
     // The PIT STOP menu's driving mode: the player's car from here on by the pad or by the B-spec driver. The display's
@@ -4487,6 +4503,7 @@ public:
         }
         if (setup_.save_replay > 1 && race_->run_steps() >= size_t(setup_.save_replay)) setup_.save_replay = 0, save_replay(app);
         const bool pit_menu = update_pit_menu(app, m, dt);
+        const char* bspec_se = nullptr; // B-spec's UI / command sound for this frame (0x3D8DB8 +0x9C -> 0x393548)
         if (race_->watched() && pit_menu) {
             if (monitor_) monitor_->advance(float(dt)), fill_monitor();
         } else if (race_->watched() && photo_pause_here() && m.pressed(PadButton::Select)) {
@@ -4501,18 +4518,33 @@ public:
             // last change: 0x3D8EA8, 0x3D9668) shows it while its bit 4 is clear (0x3DBC14).
             monitor_l1_ = monitor_ && m.held(PadButton::L1);
             monitor_blink_ = std::fmod(monitor_blink_ + dt * 60.0, 32.0);
-            if (monitor_ && m.pressed(PadButton::L1)) monitor_blink_ = 0;
+            if (monitor_ && m.pressed(PadButton::L1)) monitor_blink_ = 0, bspec_se = "cursor";
             if (monitor_l1_) {
-                if (m.pressed(PadButton::Left) && monitor_speed_ >= 2) --monitor_speed_, monitor_blink_ = 0;
-                if (m.pressed(PadButton::Right) && monitor_speed_ < 3) ++monitor_speed_, monitor_blink_ = 0;
-            } else if (m.horizontal()) race_->bspec_pace(m.horizontal());
-            if (m.pressed(PadButton::Triangle)) race_->bspec_overtake();
+                if (m.pressed(PadButton::Left)) {
+                    if (monitor_speed_ >= 2) --monitor_speed_, monitor_blink_ = 0, bspec_se = "cursor";
+                    else bspec_se = "disable";
+                }
+                if (m.pressed(PadButton::Right)) {
+                    if (monitor_speed_ < 3) ++monitor_speed_, monitor_blink_ = 0, bspec_se = "cursor";
+                    else bspec_se = "disable";
+                }
+            } else if (m.horizontal()) bspec_se = race_->bspec_pace(m.horizontal()) ? "cursor" : "disable";
+            if (m.pressed(PadButton::Triangle)) bspec_se = race_->bspec_overtake() ? "ok" : "disable";
             // (Cross with the Race Monitor up: Show Map, 0x3D95F0 bits 0xC00 turning the monitor's +0x70 over)
-            if (m.pressed(PadButton::Cross)) monitor_ ? void(monitor_map_ = !monitor_map_) : race_->next_view();
-            if (m.pressed(PadButton::R2)) race_->bspec_display();
-            if (m.vertical()) race_->select_car(m.vertical());
-            if (m.pressed(PadButton::Circle)) race_->bspec_pit();
-            if (m.pressed(PadButton::R1)) toggle_monitor(app);
+            if (m.pressed(PadButton::Cross)) {
+                if (monitor_) monitor_map_ = !monitor_map_, bspec_se = "cursor";
+                else race_->next_view();
+            }
+            if (m.pressed(PadButton::R2)) {
+                race_->bspec_display();
+                if (!monitor_) bspec_se = "ok";
+            }
+            if (m.vertical()) {
+                race_->select_car(m.vertical());
+                if (monitor_) bspec_se = "cursor";
+            }
+            if (m.pressed(PadButton::Circle)) bspec_se = race_->bspec_pit() ? "ok" : "disable";
+            if (m.pressed(PadButton::R1)) bspec_se = toggle_monitor(app) ? "ok" : "disable";
             if (monitor_) monitor_->advance(float(dt)), fill_monitor();
         }
         // The player's controls: the views and the pause by the controller's own buttons, as they go down.
@@ -4551,6 +4583,15 @@ public:
         look_back_ = mine ? (player_input_.views & (input::RaceInput::kBackView | input::RaceInput::kRearView)) != 0 : gt3r::race::look_back_held(app.input().race_pad(0), false);
         song_controls(app, dt);
         run_steps(app, dt);
+        // B-spec's position-change chime (0x3D9A80 -> 0x3D9104: effect 0x30 "chime") and command /
+        // Race Monitor effects (0x3D9118 -> 0x393548, at the menus' effect level).
+        if (race_->watched() && !race_->replaying() && !race_->flow().player_finished()) {
+            if (bspec_chime_.step(race_->flow().order(), race_->flow().time_ms())) bspec_se = "chime";
+        } else {
+            bspec_chime_.reset();
+        }
+        if (bspec_se)
+            if (audio::AppSound* sound = app.sound()) sound->menu().play(bspec_se);
     }
 
     void run_steps(App& app, double dt) {
@@ -4967,12 +5008,12 @@ private:
     // followed car's row lit); ❓ the map's letters, the gap strip, the pit panel and the replay speed are not filled
     // (hidden).
 
-    void toggle_monitor(App& app) {
+    bool toggle_monitor(App& app) {
         if (monitor_) {
             monitor_.reset();
-            return;
+            return true;
         }
-        if (race_->flow().player_finished() || !load_monitor_movie(app)) return; // (none after the finish)
+        if (race_->flow().player_finished() || race_->world().pit_stage(0) != 0 || !load_monitor_movie(app)) return false; // (none after the finish or in the pits)
         monitor_speed_ = 1, monitor_map_ = true; // (each opening at x1 with the map: 0x3D91C0, 0x3D8614)
         monitor_ = std::make_unique<race::StrobePlayer>(monitor_movie_, [](const std::string&, const std::vector<race::StrobePlayer::Value>&) {
             return race::StrobePlayer::Value{};
@@ -4987,6 +5028,7 @@ private:
                         if (field < monitor_movie_->texts.size()) hud_->fit_field(&monitor_movie_->texts[field]);
                     }
         fill_monitor();
+        return true;
     }
 
     // The B-spec commands' panel (the movie's PACEPANEL, 0x3DB520): the pace's, the overtake's and the pit's keys lit, the word of
@@ -7078,6 +7120,7 @@ private:
     const void* monitor_race_ = nullptr;
     bool monitor_l1_ = false;                     // L1 held over it (+0x5C): the speed's text blinks
     double monitor_blink_ = 0;                    // the blink's count (+0x90, 60ths of a second mod 32)
+    audio::BspecOrderChime bspec_chime_;          // B-spec's car-order tracker (+0xC4 -> +0x6C "chime")
     std::unique_ptr<race::StrobePlayer> pause_;
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
