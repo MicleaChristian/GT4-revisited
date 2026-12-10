@@ -1067,8 +1067,10 @@ void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, s
             if (c) fresh_cars(*c);
     };
     fresh_cars(*page);
-    // A page that names its music: the same as the scripts' keepMusic of it.
-    if (page->data.has("bgm")) {
+    // A page's root window calls keepMusic with its bgm string (mRootWindow::vf90 0x23502C;
+    // empty when the layout omits bgm, stopping sequenced music without touching streams).
+    // Prologue's layouts name no music, so leave its music untouched when bgm is absent.
+    if (!is_prologue() || page->data.has("bgm")) {
         const Value group = Value::string(page->data.text("bgm"));
         sound("sound", "keepMusic", Args(&group, 1));
     }

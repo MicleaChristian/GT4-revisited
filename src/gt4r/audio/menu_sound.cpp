@@ -88,6 +88,11 @@ bool MenuSound::start_music(const std::string& group) {
 
 bool MenuSound::keep_music(const std::string& group) {
     if (group == "keep") return true;
+    // An empty name stops sequenced music (remembering the next piece) without stopping a stream (0x461928 -> 0x4616A0).
+    if (group.empty()) {
+        stop(true);
+        return false;
+    }
     return start(library_->music_group(group), -1, false);
 }
 
@@ -109,6 +114,10 @@ void MenuSound::fade_out_music(float seconds) {
 
 bool MenuSound::fade_in_music(const std::string& group, float seconds) {
     if (group == "keep") return true;
+    if (group.empty()) {
+        stop(true);
+        return false;
+    }
     const int g = library_->music_group(group);
     const bool starting = g >= 0 && !(g == group_ && active());
     if (!start(g, -1, false)) return false;

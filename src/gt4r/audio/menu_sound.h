@@ -85,7 +85,8 @@ public:
     // Stops what plays and starts the group's next piece (each start moves on to the group's
     // next piece; a group of one repeats it). False when there is no such group.
     bool start_music(const std::string& group);
-    // Starts the group unless it is the one playing ("keep": leaves the music as it is).
+    // Starts the group unless it is the one playing ("keep": leaves the music as it is;
+    // empty string: stops sequenced music, remembering the next piece, without stopping a stream).
     bool keep_music(const std::string& group);
     void stop_music();
     void fade_out_music(float seconds = 1.0f);
