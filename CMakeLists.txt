@@ -32,6 +32,13 @@ if(IOS)
   set(GT3R_LIBTOOL_QUIET -no_warning_for_no_symbols)
 endif()
 
+# Nintendo Switch homebrew (docs/SWITCH.md): its settings before the targets, the .nro after them.
+if(CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch")
+  set(GT4R_SWITCH ON)
+  set(GT4R_SWITCH_STAGE setup)
+  include(cmake/Switch.cmake)
+endif()
+
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
 include(${GT3R_DIR}/cmake/Dependencies.cmake)
 # Speex's decoder (before the warning flags below: its own sources build without them).
@@ -194,3 +201,8 @@ endif()
 
 # Icon, app bundle and install rules for the release packages.
 include(cmake/Packaging.cmake)
+
+if(GT4R_SWITCH)
+  set(GT4R_SWITCH_STAGE targets)
+  include(cmake/Switch.cmake)
+endif()

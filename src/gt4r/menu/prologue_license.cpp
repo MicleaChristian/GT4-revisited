@@ -115,6 +115,8 @@ u64 clock_seconds() {
     std::tm tm = *std::localtime(&now);
 #if defined(_WIN32)
     const std::time_t local = _mkgmtime(&tm); // (Windows' name for timegm)
+#elif defined(__SWITCH__)
+    const std::time_t local = std::mktime(&tm); // (newlib has no timegm; without a time zone set mktime counts as UTC)
 #else
     const std::time_t local = timegm(&tm);
 #endif

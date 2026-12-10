@@ -73,6 +73,10 @@ void Updates::check_now(App& app) { start(app, server(app)); }
 
 void Updates::start(App& app, const std::string& server) {
     (void)app;
+#if defined(__SWITCH__)
+    (void)server; // (the check runs on a detached thread, which the Switch's C++ library cannot make)
+    return;
+#endif
     state_ = State::Checking;
     error_.clear();
     check_.start(server, ours(), rv::this_platform());

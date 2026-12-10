@@ -124,6 +124,25 @@ double App::resident_mb() { return double(resident_bytes()) / (1024.0 * 1024.0);
 
 bool started_by_launcher() { return launcher_flag(SDL_getenv("RECOMPLAUNCHER")); }
 
+#if defined(__SWITCH__)
+void nx_fs_probe(const std::string& dir); // (switch_platform.cpp)
+#endif
+
+#if defined(__SWITCH__)
+// The first disc image (.iso, .chd) in a folder, "" when it has none.
+std::string switch_disc_image(const std::string& dir) {
+    std::string found;
+    for (const char* pattern : {"*.iso", "*.chd"}) {
+        int count = 0;
+        if (char** names = SDL_GlobDirectory(dir.c_str(), pattern, SDL_GLOB_CASEINSENSITIVE, &count)) {
+            if (count > 0 && found.empty()) found = dir + names[0];
+            SDL_free(names);
+        }
+    }
+    return found;
+}
+#endif
+
 std::string user_data_dir() {
     std::string dir = named_data_dir(SDL_getenv("GT4R_DATA_DIR"), SDL_getenv("RECOMPLAUNCHER_DATA"));
     if (!dir.empty()) {
@@ -148,6 +167,12 @@ std::string user_data_dir() {
         dir = pref;
         SDL_free(pref);
     }
+#if defined(__SWITCH__)
+    if (!dir.empty() && dir[0] == '/') { // (a working directory without its device: the SD card)
+        const size_t name = dir.find_first_not_of('/');
+        dir = "sdmc:/" + (name == std::string::npos ? std::string() : dir.substr(name));
+    }
+#endif
     return dir;
 }
 
@@ -166,6 +191,9 @@ bool App::init(int argc, char** argv) {
     // Phones and tablets have no command line: <user data>/args.txt holds one argument a line (for tests), and "--env NAME=value"
     // there sets a variable the run reads.
     std::vector<std::string> arg_list(argv, argv + argc);
+#if defined(__SWITCH__)
+    if (arg_list.empty()) arg_list.emplace_back("gt4r"); // (some loaders start homebrew without its own name as the first argument)
+#endif
     std::vector<char*> arg_ptrs;
     if (mobile)
         if (const std::optional<Bytes> extra = gt3r::read_host_file(user_data_dir() + "args.txt")) {
@@ -240,6 +268,9 @@ bool App::init(int argc, char** argv) {
         if (restored) save_config();
     }
     LOG_INFO("%s %s (engine %s); user data: %s", kAppName, GT4R_VERSION, GT3R_VERSION, data_dir_.c_str());
+#if defined(__SWITCH__)
+    nx_fs_probe(data_dir_);
+#endif
     load_settings();
     if (mobile) video_.fullscreen = true; // (phones and tablets: the whole screen, without the system's bars)
 
@@ -252,8 +283,18 @@ bool App::init(int argc, char** argv) {
     // macOS: in full screen the menu bar comes down at the screen's top as in other apps.
     SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // phones and tablets: landscape, either way up
+#if defined(__SWITCH__)
+    // Switch: SDL's video driver makes every window an EGL one, and only with SDL_WINDOW_OPENGL does it load EGL first
+    // ("EGL not initialized" otherwise). The context is the OpenGL ES 3.0 one the renderer asks for.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    const SDL_WindowFlags platform_window_flags = SDL_WINDOW_OPENGL;
+#else
+    const SDL_WindowFlags platform_window_flags = 0;
+#endif
     window_ = SDL_CreateWindow(kAppName, std::clamp(window_w, 320, 8192), std::clamp(window_h, 180, 8192),
-                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | platform_window_flags |
                                    (mobile             ? SDL_WINDOW_FULLSCREEN
                                     : run_.windowless  ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE
                                     : scripted_        ? SDL_WINDOW_NOT_FOCUSABLE
@@ -267,6 +308,9 @@ bool App::init(int argc, char** argv) {
     gt3r::render::GpuOptions gpu;
     gpu.msaa = video_.msaa, gpu.anisotropy = video_.anisotropy, gpu.vsync = video_.vsync && !run_.windowless;
     gpu.gles = video_.gpu == settings::Gpu::Gles || video_.gpu == settings::Gpu::GlesDriver;
+#if defined(__SWITCH__)
+    gpu.gles = true; // (SDL_GPU has no backend on the Switch)
+#endif
     // The Vulkan pipelines built in one run, kept for the next (the Android build's SDL, android/fetch-sdl.sh; other builds' SDL
     // ignores it).
     gpu.pipeline_cache = user_data_dir() + "vulkan_pipelines.cache";
@@ -359,6 +403,13 @@ bool App::init(int argc, char** argv) {
     if (scripted_) keep_pace_in_background();
     if (recorder_) apply_sound(); // (no music in a recording)
     if (disc_path.empty()) disc_path = config_.get("game", "disc").value_or("");
+#if defined(__SWITCH__)
+    // Switch: there is no file window, so without a disc chosen the first image in the data folder is taken.
+    if (disc_path.empty()) {
+        disc_path = switch_disc_image(data_dir_);
+        if (!disc_path.empty()) LOG_INFO("No disc chosen: taking %s", disc_path.c_str());
+    }
+#endif
     if (!disc_path.empty()) last_error_ = open_disc(disc_path);
     if (disc_) {
         push(make_hub_screen());
@@ -448,7 +499,12 @@ std::string App::open_disc(const std::string& path) {
     use_texture_packs();
     // Remembered as an absolute path, so a launch from another folder finds it.
     std::string saved = path;
-    if (path.find("://") == std::string::npos) {
+#if defined(__SWITCH__)
+    const bool has_device = path.find(":/") != std::string::npos; // (sdmc:/..., already absolute)
+#else
+    const bool has_device = path.find("://") != std::string::npos;
+#endif
+    if (!has_device) {
         if (char* real = SDL_GetCurrentDirectory(); real && !path.empty() && path[0] != '/' && !(path.size() > 1 && path[1] == ':'))
             saved = std::string(real) + path, SDL_free(real);
         else SDL_free(real);
@@ -499,6 +555,12 @@ void App::show_open_dialog() {
         if (const char* path = SDL_getenv("GT4R_DIALOG")) request_disc(path);
         return;
     }
+#if defined(__SWITCH__)
+    // Switch: no file window. The data folder is looked through again (an image copied in since the start).
+    if (std::string path = switch_disc_image(data_dir_); !path.empty()) request_disc(std::move(path));
+    else last_error_ = "No disc image found in " + data_dir_;
+    return;
+#endif
 #if defined(SDL_PLATFORM_IOS)
     // iOS: the Files app's picker (SDL has no file dialog there); the image is read where it is, never copied.
     if (gt3r::platform::show_document_picker(window_, kDiscFilters, SDL_arraysize(kDiscFilters), [this](std::string path) {

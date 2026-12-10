@@ -1,0 +1,60 @@
+# Nintendo Switch homebrew (docs/SWITCH.md): built with devkitPro's devkitA64 and libnx
+# (-DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake), as switch/build.sh does. Makes gt4r.nro.
+#
+# Included twice from CMakeLists.txt: before the targets (GT4R_SWITCH_STAGE = setup) and after them (targets).
+
+if(GT4R_SWITCH_STAGE STREQUAL "setup")
+  # newlib declares strnlen, O_CLOEXEC and the like only with its extensions on.
+  add_compile_definitions(_GNU_SOURCE)
+  # The command-line tools and the tests are for the computer the game is built on.
+  set(GT4R_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+  set(GT4R_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  # SDL's Switch port has no SDL_GPU backend: the engine's OpenGL ES 3.0 renderer on Mesa.
+  set(GT3R_GLES ON CACHE BOOL "" FORCE)
+
+  option(GT4R_SWITCH_THROW_TRACE "Switch test builds: log where each C++ exception is thrown from" OFF)
+  if(GT4R_SWITCH_THROW_TRACE)
+    add_compile_definitions(GT4R_SWITCH_THROW_TRACE)
+    add_compile_options(-fno-omit-frame-pointer)
+  endif()
+
+  # The shared engine's changes for the Switch (switch/engine-switch.patch), put on the submodule's
+  # files when they are not there yet. The submodule's commit stays the one this repository pins.
+  find_package(Git REQUIRED)
+  set(_switch_patch ${CMAKE_SOURCE_DIR}/switch/engine-switch.patch)
+  execute_process(COMMAND ${GIT_EXECUTABLE} apply --reverse --check ${_switch_patch}
+                  WORKING_DIRECTORY ${GT3R_DIR} RESULT_VARIABLE _switch_patched OUTPUT_QUIET ERROR_QUIET)
+  if(NOT _switch_patched EQUAL 0)
+    execute_process(COMMAND ${GIT_EXECUTABLE} apply --whitespace=nowarn ${_switch_patch}
+                    WORKING_DIRECTORY ${GT3R_DIR} RESULT_VARIABLE _switch_apply)
+    if(NOT _switch_apply EQUAL 0)
+      message(FATAL_ERROR "switch/engine-switch.patch does not apply to ${GT3R_DIR}: "
+                          "the engine moved; bring the patch up to date")
+    endif()
+    message(STATUS "Applied switch/engine-switch.patch to the engine")
+  endif()
+  return()
+endif()
+
+# --- after the targets ------------------------------------------------------------------------
+# rename() on the Switch does not replace a file that is there; src/gt4r/app/switch_platform.cpp
+# stands in for it (saves are written beside the old file and renamed over it).
+target_link_options(gt4r PRIVATE -Wl,--wrap=rename)
+if(GT4R_SWITCH_THROW_TRACE)
+  target_link_options(gt4r PRIVATE -Wl,--wrap=__cxa_throw)
+endif()
+target_link_libraries(gt4r PRIVATE -Wl,--start-group EGL GLESv2 glapi drm_nouveau nx m -Wl,--end-group)
+
+# gt4r.nro, with the title, author and version the Homebrew Menu shows.
+set(GT4R_SWITCH_AUTHOR "GT4 Revisited contributors" CACHE STRING "Author shown in the Homebrew Menu")
+find_program(GT4R_NACPTOOL nacptool HINTS $ENV{DEVKITPRO}/tools/bin /opt/devkitpro/tools/bin REQUIRED)
+find_program(GT4R_ELF2NRO elf2nro HINTS $ENV{DEVKITPRO}/tools/bin /opt/devkitpro/tools/bin REQUIRED)
+set(_nro_icon)
+if(EXISTS ${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
+  set(_nro_icon --icon=${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
+endif()
+add_custom_command(TARGET gt4r POST_BUILD
+  COMMAND ${GT4R_NACPTOOL} --create "GT4 Revisited" "${GT4R_SWITCH_AUTHOR}" "${GT4R_VERSION}" ${CMAKE_BINARY_DIR}/gt4r.nacp
+  COMMAND ${GT4R_ELF2NRO} $<TARGET_FILE:gt4r> ${CMAKE_BINARY_DIR}/gt4r.nro --nacp=${CMAKE_BINARY_DIR}/gt4r.nacp ${_nro_icon}
+  COMMENT "Building gt4r.nro"
+  VERBATIM)

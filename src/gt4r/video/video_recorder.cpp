@@ -11,6 +11,10 @@
 #define popen _popen
 #define pclose _pclose
 #endif
+#if defined(__SWITCH__) // (no processes on Horizon: recording a video is not available)
+#define popen(cmd, mode) (static_cast<FILE*>(nullptr))
+#define pclose(pipe) (-1)
+#endif
 
 namespace gt4r {
 

@@ -19,7 +19,9 @@ constexpr bool kCanQuit = true;
 #endif
 
 // Where the image may be, under the page's first line (phones and tablets).
-#if defined(SDL_PLATFORM_IOS)
+#if defined(__SWITCH__)
+constexpr const char* kMobileWhere = "Copy it to the SD card, into this program's folder, then choose again.";
+#elif defined(SDL_PLATFORM_IOS)
 constexpr const char* kMobileWhere = "It can be anywhere the Files app reaches: this device, iCloud Drive or a USB drive.";
 #else
 constexpr const char* kMobileWhere = "It can be on this device, a memory card or a USB drive.";

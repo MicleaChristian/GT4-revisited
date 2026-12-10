@@ -15,7 +15,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#if !defined(__ANDROID__) || __ANDROID_API__ >= 24
+#if (!defined(__ANDROID__) || __ANDROID_API__ >= 24) && !defined(__SWITCH__)
 #include <ifaddrs.h>
 #include <net/if.h>
 #define GT4R_IFADDRS 1

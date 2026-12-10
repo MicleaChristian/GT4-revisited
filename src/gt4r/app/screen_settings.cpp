@@ -786,6 +786,14 @@ private:
     void updates_rows(App& app) {
         App* a = &app;
         Updates& up = updates();
+#if defined(__SWITCH__)
+        // Switch: no update check (docs/SWITCH.md); the version alone.
+        (void)a;
+        rows_.heading("Version");
+        rows_.info("This version", net::this_version().to_string());
+        (void)up;
+        return;
+#endif
         rows_.heading("Updates");
         const bool launcher = started_by_launcher(); // (it installs every release: only online play's minimum here, no download)
         rows_.choice(launcher ? "Online version check" : "Check for updates", {"Only when asked", "At startup"}, Updates::enabled(app),

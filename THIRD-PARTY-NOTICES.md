@@ -451,3 +451,14 @@ Copyright The Khronos Group Inc. (the license text as the loader's package carri
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+## Nintendo Switch builds
+
+A Switch build (`gt4r.nro`, docs/SWITCH.md) also links these, from devkitPro's packages:
+
+| Component | License | Used for |
+| --- | --- | --- |
+| [libnx](https://github.com/switchbrew/libnx) | ISC | the Switch's system services |
+| [SDL 3.4, devkitPro's Switch port](https://github.com/devkitPro/SDL/tree/switch-sdl-3.4) | zlib | in place of SDL's own release |
+| [Mesa](https://mesa3d.org) 20.1 (nouveau) and libdrm_nouveau | MIT | OpenGL ES |
+| newlib and libstdc++ (devkitA64) | BSD-style licenses; GPL 3 with the GCC Runtime Library Exception | the C and C++ libraries |

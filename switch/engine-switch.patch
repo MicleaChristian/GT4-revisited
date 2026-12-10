@@ -1,0 +1,102 @@
+diff --git a/src/formats/ps2/memcard.cpp b/src/formats/ps2/memcard.cpp
+index a52d55b..aa82c5d 100644
+--- a/src/formats/ps2/memcard.cpp
++++ b/src/formats/ps2/memcard.cpp
+@@ -45,6 +45,15 @@ s64 get_time(ByteSpan b, size_t o) {
+     if (tm.tm_year < 70 || tm.tm_mon < 0 || tm.tm_mday < 1) return 0;
+ #ifdef _WIN32
+     s64 t = s64(_mkgmtime(&tm));
++#elif defined(__SWITCH__)
++    // newlib has no timegm: days from the civil date, then seconds.
++    s64 y = tm.tm_year + 1900, m = tm.tm_mon + 1;
++    if (m <= 2) { y -= 1; m += 12; }
++    const s64 era = (y >= 0 ? y : y - 399) / 400;
++    const s64 yoe = y - era * 400;
++    const s64 doy = (153 * (m - 3) + 2) / 5 + tm.tm_mday - 1;
++    const s64 doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
++    s64 t = (era * 146097 + doe - 719468) * 86400 + tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
+ #else
+     s64 t = s64(timegm(&tm));
+ #endif
+diff --git a/src/net/geoip.cpp b/src/net/geoip.cpp
+index d8c3f11..8001552 100644
+--- a/src/net/geoip.cpp
++++ b/src/net/geoip.cpp
+@@ -12,6 +12,7 @@
+ #include <ws2tcpip.h>
+ #else
+ #include <arpa/inet.h>
++#include <sys/socket.h>
+ #endif
+ 
+ namespace gt3r::net {
+diff --git a/src/net/socket.cpp b/src/net/socket.cpp
+index 2e0f877..04adde3 100644
+--- a/src/net/socket.cpp
++++ b/src/net/socket.cpp
+@@ -13,7 +13,9 @@
+ #else
+ #include <arpa/inet.h>
+ #include <fcntl.h>
++#if !defined(__SWITCH__)
+ #include <ifaddrs.h>
++#endif
+ #include <netdb.h>
+ #include <netinet/in.h>
+ #include <sys/select.h>
+@@ -305,7 +307,9 @@ bool UdpSocket::wait_readable(int timeout_ms) const {
+ 
+ std::vector<std::string> local_addresses() {
+     std::vector<std::string> out;
+-#if !defined(_WIN32)
++#if defined(__SWITCH__)
++    return out;
++#elif !defined(_WIN32)
+     ifaddrs* list = nullptr;
+     if (getifaddrs(&list) != 0) return out;
+     for (ifaddrs* i = list; i; i = i->ifa_next) {
+diff --git a/src/platform/crash_handlers.cpp b/src/platform/crash_handlers.cpp
+index 7e012e8..367f480 100644
+--- a/src/platform/crash_handlers.cpp
++++ b/src/platform/crash_handlers.cpp
+@@ -19,7 +19,9 @@
+ #endif
+ #include <windows.h>
+ #else
++#if !defined(__SWITCH__)
+ #include <dlfcn.h>
++#endif
+ #include <unistd.h>
+ #if defined(SDL_PLATFORM_APPLE) || (defined(SDL_PLATFORM_LINUX) && !defined(SDL_PLATFORM_ANDROID))
+ #include <execinfo.h>
+@@ -115,7 +117,7 @@ LONG WINAPI on_exception(EXCEPTION_POINTERS* info) {
+ 
+ void on_abort(int) { log_file::crash_note("Closed by abort()"); }
+ 
+-#else
++#elif !defined(__SWITCH__) // (Horizon has no POSIX signals: only the uncaught-error note)
+ 
+ // --- POSIX signals -------------------------------------------------------------------
+ // Only async-signal-safe work: fixed buffers, no allocation, no stdio (dladdr and
+@@ -215,7 +217,7 @@ void install_crash_handlers() {
+ #ifdef SDL_PLATFORM_WINDOWS
+     g_old_filter = SetUnhandledExceptionFilter(on_exception);
+     std::signal(SIGABRT, on_abort);
+-#else
++#elif !defined(__SWITCH__)
+     stack_t ss{};
+     ss.ss_sp = g_alt_stack;
+     ss.ss_size = sizeof(g_alt_stack);
+diff --git a/src/platform/render_scale.cpp b/src/platform/render_scale.cpp
+index 65a9e1b..202cfe1 100644
+--- a/src/platform/render_scale.cpp
++++ b/src/platform/render_scale.cpp
+@@ -41,7 +41,7 @@ float dynamic_ceiling(int pixel_w, int pixel_h) {
+ int default_msaa(bool mobile) { return mobile ? 2 : 4; }
+ 
+ bool is_mobile() {
+-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
++#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__SWITCH__)
+     return true;
+ #else
+     return false;

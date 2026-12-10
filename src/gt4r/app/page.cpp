@@ -392,8 +392,59 @@ template <class Slot> std::function<void(std::string)> answer_slot(const std::sh
 } // namespace
 #endif
 
+#if defined(__SWITCH__)
+// Switch: there are no file windows. A file to read is taken from the data folder's "imports" (the newest one the filters
+// name), a file to write goes to its "exports", and a folder cannot be chosen.
+namespace {
+
+bool filter_names(const SDL_DialogFileFilter* filters, int count, const std::string& file) {
+    if (!filters || count <= 0) return true;
+    const size_t dot = file.rfind('.');
+    std::string ext = dot == std::string::npos ? std::string() : file.substr(dot + 1);
+    for (char& c : ext) c = char(SDL_tolower(static_cast<unsigned char>(c)));
+    for (int i = 0; i < count; ++i) {
+        std::string pattern = filters[i].pattern ? filters[i].pattern : "*";
+        pattern += ';';
+        size_t at = 0;
+        for (size_t end; (end = pattern.find(';', at)) != std::string::npos; at = end + 1) {
+            std::string one = pattern.substr(at, end - at);
+            for (char& c : one) c = char(SDL_tolower(static_cast<unsigned char>(c)));
+            if (one == "*" || (!one.empty() && one == ext)) return true;
+        }
+    }
+    return false;
+}
+
+std::string newest_import(const std::string& dir, const SDL_DialogFileFilter* filters, int count) {
+    std::string best;
+    SDL_Time best_time = 0;
+    int n = 0;
+    if (char** names = SDL_GlobDirectory(dir.c_str(), nullptr, 0, &n)) {
+        for (int i = 0; i < n; ++i) {
+            SDL_PathInfo info{};
+            const std::string path = dir + names[i];
+            if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE || !filter_names(filters, count, names[i])) continue;
+            if (best.empty() || info.modify_time > best_time) best = path, best_time = info.modify_time;
+        }
+        SDL_free(names);
+    }
+    return best;
+}
+
+} // namespace
+#endif
+
 void FileWindow::open_file(App& app, const SDL_DialogFileFilter* filters, int count) {
-    if (slot_ || scripted(app)) return;
+#if defined(__SWITCH__)
+    if (slot_) return;
+    slot_ = std::make_shared<Slot>();
+    const std::string dir = app.data_dir() + "imports/";
+    SDL_CreateDirectory(dir.c_str());
+    slot_->path = newest_import(dir, filters, count);
+    if (slot_->path.empty()) slot_->error = "Put the file in " + dir + " and choose this again";
+    slot_->answered = true;
+    return;
+#endif
 #if defined(SDL_PLATFORM_IOS)
     if (gt3r::platform::show_document_picker(app.window(), filters, count, answer_slot(slot_))) return;
 #endif
@@ -401,7 +452,12 @@ void FileWindow::open_file(App& app, const SDL_DialogFileFilter* filters, int co
 }
 
 void FileWindow::open_folder(App& app) {
-    if (slot_ || scripted(app)) return;
+#if defined(__SWITCH__)
+    if (slot_) return;
+    slot_ = std::make_shared<Slot>();
+    slot_->error = "A folder cannot be chosen on the Switch", slot_->answered = true;
+    return;
+#endif
 #if defined(SDL_PLATFORM_IOS)
     if (gt3r::platform::show_folder_picker(app.window(), answer_slot(slot_))) return;
 #endif
@@ -409,8 +465,13 @@ void FileWindow::open_folder(App& app) {
 }
 
 void FileWindow::save_file(App& app, const SDL_DialogFileFilter* filters, int count, const std::string& name) {
+#if defined(__SWITCH__)
+    if (slot_) return;
+    slot_ = std::make_shared<Slot>();
+#else
     if (slot_ || scripted(app)) return;
-#if defined(SDL_PLATFORM_IOS)
+#endif
+#if defined(SDL_PLATFORM_IOS) || defined(__SWITCH__)
     const std::string dir = app.data_dir() + "exports/";
     SDL_CreateDirectory(dir.c_str());
     slot_->path = dir + name, slot_->answered = true;

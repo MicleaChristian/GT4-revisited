@@ -1,0 +1,97 @@
+// Nintendo Switch (docs/SWITCH.md): what the port needs beside the game's own code.
+//
+// The throw trace, for test builds (-DGT4R_SWITCH_THROW_TRACE=ON): where each C++ exception is thrown from, in the log
+// (linked with -Wl,--wrap=__cxa_throw). The addresses are the program's: subtract `self` less the address of
+// __wrap___cxa_throw in gt4r.elf, then addr2line.
+#if defined(__SWITCH__) && defined(GT4R_SWITCH_THROW_TRACE)
+#include "base/log.h"
+
+#include <cstdint>
+#include <typeinfo>
+
+extern "C" {
+[[noreturn]] void __real___cxa_throw(void* thrown, std::type_info* type, void (*destructor)(void*));
+[[noreturn]] void __wrap___cxa_throw(void* thrown, std::type_info* type, void (*destructor)(void*)) {
+    const auto self = reinterpret_cast<std::uintptr_t>(&__wrap___cxa_throw);
+    const auto r0 = reinterpret_cast<std::uintptr_t>(__builtin_return_address(0));
+    void** fp = static_cast<void**>(__builtin_frame_address(0));
+    std::uintptr_t r[4] = {};
+    for (int i = 0; i < 4 && fp && fp[0]; ++i) {
+        fp = static_cast<void**>(fp[0]);
+        r[i] = reinterpret_cast<std::uintptr_t>(fp[1]);
+    }
+    LOG_INFO("throw %s: self=%llx ra=%llx %llx %llx %llx %llx", type ? type->name() : "?", (unsigned long long)self, (unsigned long long)r0,
+             (unsigned long long)r[0], (unsigned long long)r[1], (unsigned long long)r[2], (unsigned long long)r[3]);
+    __real___cxa_throw(thrown, type, destructor);
+}
+}
+#endif
+
+// What the C++ library's file calls do on this device, logged at start when the data folder holds a file "nxprobe.on".
+#if defined(__SWITCH__)
+#include "base/log.h"
+
+#include <SDL3/SDL.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace gt4r {
+void nx_fs_probe(const std::string& dir) {
+    namespace fs = std::filesystem;
+    if (!SDL_GetPathInfo((dir + "nxprobe.on").c_str(), nullptr)) return;
+    std::error_code ec;
+    const std::string d = dir + "nxprobe/a/b/";
+    const bool made = fs::create_directories(d, ec);
+    LOG_INFO("nxprobe: fs::create_directories(%s) = %d, error %d %s", d.c_str(), int(made), ec.value(), ec.message().c_str());
+    const bool sdl_made = SDL_CreateDirectory((dir + "nxprobe/c/d").c_str());
+    LOG_INFO("nxprobe: SDL_CreateDirectory nested = %d %s", int(sdl_made), sdl_made ? "" : SDL_GetError());
+    const std::string base = SDL_GetPathInfo(d.c_str(), nullptr) ? d : dir;
+    for (int pass = 0; pass < 2; ++pass) {
+        {
+            std::ofstream out(base + "t.new", std::ios::binary | std::ios::trunc);
+            out << "probe" << pass;
+            LOG_INFO("nxprobe: pass %d ofstream ok = %d", pass, int(bool(out)));
+        }
+        ec.clear();
+        fs::rename(base + "t.new", base + "t.bin", ec);
+        LOG_INFO("nxprobe: pass %d fs::rename (%s) error %d %s", pass, pass ? "over a file" : "new name", ec.value(), ec.message().c_str());
+        if (ec) {
+            const bool r = SDL_RenamePath((base + "t.new").c_str(), (base + "t.bin").c_str());
+            LOG_INFO("nxprobe: pass %d SDL_RenamePath = %d %s", pass, int(r), r ? "" : SDL_GetError());
+        }
+    }
+    ec.clear();
+    const bool is_dir = fs::is_directory(dir, ec);
+    LOG_INFO("nxprobe: fs::is_directory(%s) = %d error %d; exists(file) = %d", dir.c_str(), int(is_dir), ec.value(), int(fs::exists(base + "t.bin", ec)));
+    int n = 0;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) ++n;
+    LOG_INFO("nxprobe: directory_iterator saw %d entries, error %d %s", n, ec.value(), ec.message().c_str());
+    fs::remove_all(dir + "nxprobe", ec);
+    LOG_INFO("nxprobe: removed its folder, error %d %s", ec.value(), ec.message().c_str());
+}
+} // namespace gt4r
+#endif
+
+// The Switch's rename() does not replace a file that is there (the SD card's file system refuses), and every save is
+// written beside the old file and renamed over it: the old file is removed first, then the rename done again.
+// (Linked with -Wl,--wrap=rename, so the C++ library's and SDL's calls come here too.)
+#if defined(__SWITCH__)
+#include <cstdio>
+#include <sys/stat.h>
+#include <unistd.h>
+
+extern "C" {
+int __real_rename(const char* from, const char* to);
+int __wrap_rename(const char* from, const char* to) {
+    const int first = __real_rename(from, to);
+    if (first == 0) return 0;
+    struct stat source {}, target {};
+    if (stat(from, &source) != 0 || stat(to, &target) != 0 || !S_ISREG(source.st_mode) || !S_ISREG(target.st_mode)) return first;
+    if (unlink(to) != 0) return first;
+    return __real_rename(from, to);
+}
+}
+#endif
