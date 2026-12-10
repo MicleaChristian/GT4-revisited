@@ -229,6 +229,9 @@ public:
     Project* common_project() { return common_.get(); }
     // The project a page belongs to (its pictures and text).
     Project* project_of(const LiveWidget& page);
+    // A page of another project as its layout has it, to draw parts of it (the app's buttons drawn as the game's): no script
+    // of it runs. `files`: the project's pictures and text. Read once; nullptr when the disc has no such page.
+    std::shared_ptr<LiveWidget> borrowed_page(const std::string& project, const std::string& page, Project*& files);
     LiveWidget* current_page() { return pages_.empty() ? nullptr : pages_.back().get(); }
     LiveWidget* focused();
     // A championship's points for a place (0 first; the program's table 0x6A6EF0), for the race's points pages.
@@ -381,6 +384,12 @@ private:
     std::shared_ptr<Project> project_, common_;
     std::map<std::string, std::map<std::string, std::string>> added_text_; // add_text's
     std::shared_ptr<LiveWidget> root_widget_, common_widget_; // the projects'
+    struct Borrowed {
+        bool tried = false;
+        std::shared_ptr<Project> files;
+        std::shared_ptr<LiveWidget> root;
+    };
+    std::map<std::string, Borrowed> borrowed_; // borrowed_page's, by project
     std::string project_name_;
     std::vector<std::shared_ptr<LiveWidget>> pages_;
     script::Value render_context_, update_context_;

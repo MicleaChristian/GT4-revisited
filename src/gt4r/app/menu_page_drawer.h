@@ -229,6 +229,18 @@ public:
         SDL_SetRenderClipRect(r_, nullptr);
     }
 
+    // One widget by itself anywhere on the screen, not cut to the page (a button of the app's beside it): its rectangle's (0, 0)
+    // at the screen's (x, y), the page's units at `scale`, at `opacity`.
+    void draw_at(menu::Project& project, const std::string& page, const LiveWidget& w, float x, float y, float scale, float opacity = 1) {
+        use(project);
+        ox_ = x, oy_ = y, scale_ = scale, page_ = page, m_ = {}, forced_ = 0;
+        SDL_Rect was{};
+        const bool clipped = SDL_RenderClipEnabled(r_) && SDL_GetRenderClipRect(r_, &was);
+        const Rect any{-100000, -100000, 200000, 200000};
+        widget(w, {0, 0, 640, 480}, opacity, any, 0);
+        SDL_SetRenderClipRect(r_, clipped ? &was : nullptr);
+    }
+
 private:
     static bool same(const Rgba& a, const Rgba& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
     SDL_FRect to_screen(const Rect& r) const { return {ox_ + r.x * scale_, oy_ + r.y * scale_, r.w * scale_, r.h * scale_}; }

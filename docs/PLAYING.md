@@ -32,10 +32,13 @@ language, and the options' Language changes it.
    new one beside the others, delete one, *Export to PS2* (a memory card image the original loads) and *Import from a PS2
    memory card image*.
 4. GT4 Revisited's own menu, the home screen, is underneath the game: press **Select** on the title (on a keyboard Tab),
-   or click or tap the **GT4R menu** button beside it. The button is beside Gran Turismo mode's map too (there Select is
-   the map's own: a pad reaches the home screen through the title). Leaving saves the game first, as it saves itself
-   (Options, Miscellaneous, Autosave). (On Prologue's board, Select stays the board's while a sign has the
-   focus: Triangle first goes back to its menu.) The home screen: *Play* (the game from the start: the opening movie, then
+   or click or tap the **GT4R menu** button beside it. The button and Select do the same on Gran Turismo mode's map. Leaving
+   saves the game first, as it saves itself (Options, Miscellaneous, Autosave). (On Prologue's board, while a sign has the
+   focus Select is the board's and the button is hidden: Triangle first goes back to its menu.) The button is drawn as the
+   game's own (Gran Turismo 4's dialog button, Prologue's option button), lit under the mouse, with your key or button for
+   Select beside, under or on it. Select on the map means the map's own button code can't be entered; the one on the Driving
+   Missions page does the same (10,000,000 credits once more than 365 days have passed): Select, R2, Select, R2, L1, L2, L2,
+   Select, L1, R1, Select, R1, Select. The home screen: *Play* (the game from the start: the opening movie, then
    the title), *Quick race*, *Saved games*, *Settings*, *Controls*, *Mods*, the *Car database*, the *Save editor*, *Discs...* (the disc library: switch to
    another disc, or add one), *Developer tools* (viewers of the disc's cars, courses, menu pages and files, and *Drive*, a
    race set up by hand) and *Quit*. *Settings > Disc & saves > Starts in* opens the home screen first.

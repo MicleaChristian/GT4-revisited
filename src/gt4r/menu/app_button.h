@@ -24,23 +24,28 @@ inline AppButton app_button(std::string_view project, std::string_view page) {
 
 // Whether Select does what the button does, on a page with one: only where the page's scripts do nothing with Select.
 // Arcade's top page has no use for it; Prologue's board takes it while the focus is in its ring of signs (`in_ring`: between
-// the status and the tests); Gran Turismo mode's map reads it itself (its key handler compares the key with Select's number,
-// 0xFF63), so there only a click or a tap leaves, and a pad reaches the app's menu through the title. The controller pages:
-// Select opens Controller Settings; the Screen page, Display Settings.
+// the status and the tests), and the button is hidden then. Gran Turismo mode's map reads it (0xFF63) only as the first and last
+// key of its button code (16 keys; 10,000,000 credits once more than 365 days have passed): Select is the button's there, so that
+// code cannot be entered. The Driving Missions page (MissionRoot) has a code that does the same, and the license and event pages
+// have theirs: Select is the page's on all of them. The controller pages: Select opens Controller Settings; the Screen page,
+// Display Settings.
 inline bool select_is_app_button(std::string_view project, std::string_view page, bool in_ring) {
     switch (app_button(project, page)) {
     case AppButton::Keys:
     case AppButton::Display: return true;
-    case AppButton::Menu: return project == "arcade" || (project == "prologue" && !in_ring);
+    case AppButton::Menu: return project != "prologue" || !in_ring;
     default: return false;
     }
 }
 
-// Where the GT4R menu button goes over the page when the window has no room beside or under it: its top in page units (480
-// high), over the bottom left corner: on the title above its copyright line; on the map in the band of its scrolling help
-// line (page y 440 to 480, under the map's scroll window, 640 x 440), clear of the map's places.
-inline float app_button_top_over_page(std::string_view project, std::string_view page) {
-    return project == "gtmode" && page == "TopRoot" ? 444.0f : 413.3f;
+// Where the GT4R menu button goes over the page when the window has no room beside or under it: its top left corner in page
+// units (640 x 480). In the page's upper left corner, where the title has only its background and the map scrolls under it; on
+// Prologue's board inside the corner of its ring of signs, beside the logo.
+struct OverPage {
+    float x, y;
+};
+inline OverPage app_button_over_page(std::string_view project) {
+    return project == "prologue" ? OverPage{96, 86} : OverPage{8, 8};
 }
 
 } // namespace gt4r::menu

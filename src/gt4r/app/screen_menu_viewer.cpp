@@ -850,7 +850,12 @@ private:
     void use_button(App& app) {
         // Leaving for our menu: the game saved first as the game saves itself (menu::autosave: when it changed since it was last
         // saved or loaded, the options' Autosave on), so nothing done since the last save is lost.
-        if (way() == Way::Menu) return menu::autosave(*runtime_), stop();
+        // The game's cancel sound (the menus' `cancel`), after the game's sounds are stopped.
+        if (way() == Way::Menu) {
+            menu::autosave(*runtime_), stop();
+            if (audio::AppSound* sound = app.sound()) sound->menu().play("cancel");
+            return;
+        }
         if (way() == Way::Display) return app.push(make_settings_screen(app, kDisplayPage));
         // A button configuration's port (0 the first player's, 1 the second's) and device ("DUALSHOCK 2", or a wheel's: "CHEETAH"
         // the Driving Force Pro, "JAGUAR" the Driving Force, "COUGAR" the GT FORCE): that player's controls, at the wheel's settings
@@ -877,10 +882,11 @@ private:
 
     // The button beside the page (UI units; Select does the same): at the bottom of the bar left of the page when
     // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
-    // the page, else over the page's bottom left corner (menu::app_button_top_over_page); moved up clear of the on-screen
-    // controls.
-    // `whole`: outside the game area, drawn across the whole window.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole) const {
+    // the page, else over the page at its upper left (menu::app_button_over_page); moved clear of the on-screen controls, down
+    // over the page (L1 is in that corner), else up.
+    // `whole`: outside the game area, drawn across the whole window; `moved`: moved clear of the on-screen controls;
+    // `over`: over the page, no bar having room for it.
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& moved, bool& over) const {
         constexpr float kMinBar = 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
@@ -900,9 +906,22 @@ private:
         gt3r::UiRect b;
         if (x - left >= kMinBar) b = {left + 6, kH - 46, std::min(x - left - 12, 90.0f), 22};
         else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
-        else b = {x + 6, std::round(menu::app_button_top_over_page(page_id().first, page_id().second) * kH / 480), 74, 22};
-        const gt3r::TouchRect r = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h});
-        b = {r.x, r.y, r.w, r.h};
+        else {
+            const menu::OverPage at = menu::app_button_over_page(page_id().first);
+            b = {x + std::round(at.x * kH / 480), std::round(at.y * kH / 480), 74, 22}, over = true;
+        }
+        const float y = b.y;
+        if (over) {
+            const std::vector<SDL_FRect> controls = app.touch_control_bounds();
+            for (bool again = true; again;) { // (each move goes down, so once below a control it stays below it)
+                again = false;
+                for (const SDL_FRect& c : controls)
+                    if (b.x < c.x + c.w && c.x < b.right() && b.y < c.y + c.h && c.y < b.bottom()) b.y = c.y + c.h + 4, again = true;
+            }
+        } else {
+            b.y = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h}).y;
+        }
+        moved = std::fabs(b.y - y) > 0.5f;
         whole = b.x < 0 || b.y < 0 || b.right() > ui.width() || b.bottom() > kH;
         return b;
     }
@@ -925,21 +944,126 @@ private:
         const Way w = way();
         if (w == Way::None || (loading_ && loading_->active())) return;
         if (w == Way::Keys || w == Way::Display) return draw_key_button(ui, x, scale);
-        bool whole = false;
-        const gt3r::UiRect b = menu_button_ = menu_button_rect(*app_, ui, x, whole);
+        // Prologue's board while the focus is in its ring of signs: Select is the board's (to the status), and the button is
+        // not shown; it is back with the focus out of the ring.
+        if (!select_is_ours()) return void(button_shown_ = false);
+        bool whole = false, moved = false, over = false;
+        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, moved, over);
+        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it; on a touch
+        // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
+        // the page, in the button itself, clear of what the page shows there.
+        const bool prompt = !moved && (!app_->touch_ui() || SDL_HasGamepad());
+        const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
+        to.w += inside;
+        const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
-        const bool prompt = !app_->touch_ui() && select_is_ours(); // (a touch screen's Select is one of the on-screen buttons)
+        fade_menu_button(hover);
+        const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {
             const gt3r::UiRect d{b.x + dx, b.y + dy, b.w, b.h};
-            ui.button(d, "GT4R menu", hover, false);
-            if (!prompt) return;
-            // Under it in the bar beside the page; beside it over the page (clear of the copyright line) and in the bar under it.
-            if (b.right() <= x && b.bottom() + 14 <= Ui::kHeight) ui.text_center_in(d.x, d.w, d.bottom() + 3, "{Select}", colors::kDim);
-            else ui.text(d.right() + 5, d.y + 5, "{Select}", colors::kDim);
+            const bool game = draw_game_button(d, inside);
+            if (!game) ui.button(d, inside > 0 ? "GT4R menu {Select}" : "GT4R menu", hover, false);
+            if (!prompt || (over && !game)) return;
+            if (over) ui.text(d.right() - inside, d.y + 8, "{Select}", Color{24, 20, 10});
+            else if (under) ui.text_center_in(d.x, d.w, d.bottom() + 3, "{Select}", colors::kText);
+            else ui.text(d.right() + 5, d.y + 8, "{Select}", colors::kText);
         };
         if (whole) app_->touch_overlay().draw_whole_window(ui, draw);
         else draw(0, 0);
+    }
+
+    // The GT4R menu button moves to a new place (the on-screen controls shown or hidden, the window's shape) as the game's
+    // dialogs slide in (the cursor project's ConfirmDialog: an MMoveActor of ratio 0.2): each sixtieth of a second by a fifth
+    // of the way left, its place and size alike. First shown, it is at its place.
+    gt3r::UiRect slide_menu_button(const gt3r::UiRect& to) {
+        const Uint64 now = SDL_GetTicksNS();
+        if (!button_shown_ || now - button_time_ > 500'000'000) {
+            button_at_ = to, button_shown_ = true, button_time_ = now;
+            return to;
+        }
+        const float sixtieths = float(double(now - button_time_) * 60e-9);
+        button_time_ = now;
+        const float left = std::pow(0.8f, sixtieths);
+        auto step = [&](float& v, float target) { v = std::fabs(target - v) < 0.05f ? target : target - (target - v) * left; };
+        step(button_at_.x, to.x), step(button_at_.y, to.y), step(button_at_.w, to.w), step(button_at_.h, to.h);
+        return button_at_;
+    }
+    // Its lit frame fades in under the mouse and out after it as the dialog's buttons' (an MFadeActor of period 0.25 s).
+    void fade_menu_button(bool lit) {
+        const Uint64 now = SDL_GetTicksNS();
+        const float step = button_fade_time_ ? float(double(now - button_fade_time_) * 1e-9 / 0.25) : 1.0f;
+        button_fade_time_ = now;
+        button_lit_ = std::clamp(button_lit_ + (lit ? step : -step), 0.0f, 1.0f);
+    }
+    // The game's button the GT4R menu button is drawn as: Gran Turismo 4's dialog button (the cursor project's ConfirmDialog OK:
+    // its frame `bg`, its lit frame `bgf`, its label in hm_16); Prologue's option button (option2 OptionRoot, the replay BGM's
+    // On: its shadow, its face `bg`, its chosen face `bga` and its label in the menus' own font). Nothing when the disc has
+    // neither.
+    struct GameButton {
+        menu::Project* files = nullptr;
+        std::string page;
+        std::shared_ptr<LiveWidget> button;
+        const char* lit = "";
+        const char* label = "";
+        const char* hidden = ""; // a face the button shows only with the game's focus
+    };
+    std::optional<GameButton> game_button() {
+        GameButton g;
+        std::shared_ptr<LiveWidget> root;
+        std::vector<const char*> path;
+        if (runtime_->is_prologue()) {
+            root = runtime_->borrowed_page("option2", "OptionRoot", g.files);
+            path = {"RacePane", "ReplayBGM", "On"}, g.lit = "bga", g.label = "text", g.hidden = "bgfa";
+        } else {
+            g.files = runtime_->common_project();
+            root = runtime_->common_page("ConfirmDialog");
+            path = {"Dialog", "Buttons", "OK"}, g.lit = "bgf", g.label = "label";
+        }
+        std::shared_ptr<LiveWidget> w = root;
+        for (const char* name : path) w = w ? w->child(name) : nullptr;
+        if (!g.files || !w || !w->child(g.lit) || !w->child(g.label)) return std::nullopt;
+        g.page = root->name, g.button = w;
+        return g;
+    }
+    // Drawn at `d`, at its own height (a frame's corners need it: a lower one folds them over), its parts' rectangles as wide
+    // as it, its lit face as lit as button_lit_, "GT4R menu" on it, narrowed to fit, with `free` UI units at its right left for
+    // the key's name. False when the disc has no such button.
+    bool draw_game_button(const gt3r::UiRect& d, float free) {
+        if (!live_drawer_ || !runtime_) return false;
+        const std::optional<GameButton> g = game_button();
+        if (!g) return false;
+        const menu::Rect own = g->button->data.rect("geometry").value_or(menu::Rect{});
+        if (own.h <= 0) return false;
+        const float scale = d.h / own.h;
+        const float w = d.w / scale, h = own.h;
+        auto copy = [](const LiveWidget& from, float x, float y, float cw, float ch, float opacity) {
+            LiveWidget c;
+            c.data = from.data;
+            c.set_property("x", script::Value::number(x)), c.set_property("y", script::Value::number(y));
+            c.set_property("w", script::Value::number(cw)), c.set_property("h", script::Value::number(ch));
+            c.set_property("opacity", script::Value::number(opacity));
+            c.set_property("visible", script::Value::integer(1));
+            return c;
+        };
+        for (const std::shared_ptr<LiveWidget>& part : g->button->children) {
+            const std::string& name = part->name;
+            const bool lit = name == g->lit;
+            if (name == g->hidden || (lit && button_lit_ <= 0)) continue;
+            const menu::Rect r = part->data.rect("geometry").value_or(menu::Rect{0, 0, own.w, own.h});
+            // (The label clear of the button's sides; Prologue's font draws a little wider than it measures.)
+            const bool label = name == g->label;
+            const float part_x = label ? std::max(r.x, 6.0f) : r.x;
+            const float part_w = label ? std::min(r.x + r.w + w - own.w, w - (runtime_->is_prologue() ? 12 : 6)) - part_x - free / scale : r.w + w - own.w;
+            LiveWidget c = copy(*part, part_x, r.y, std::max(1.0f, part_w), std::max(1.0f, r.h + h - own.h), lit ? button_lit_ : 1);
+            if (label) {
+                c.set_property("text", script::Value::string("GT4R menu"));
+                c.set_property("align", script::Value::integer(4));
+                c.set_property("adjust_scale", script::Value::integer(1));
+            }
+            live_drawer_->draw_at(*g->files, g->page, c, d.x, d.y, scale);
+        }
+        return true;
     }
 
     // A block transition: the screen held when it started, in blocks that fade by their timers
@@ -1064,6 +1188,11 @@ private:
     RowPointer mouse_; // the lists'
     std::unique_ptr<menu::Runtime> runtime_;
     u32 mods_seen_ = 0; // App::mods_generation when the menus last looked
+    // The GT4R menu button: where it is drawn now (slide_menu_button) and how lit (fade_menu_button), and when they last moved.
+    gt3r::UiRect button_at_{};
+    bool button_shown_ = false;
+    Uint64 button_time_ = 0, button_fade_time_ = 0;
+    float button_lit_ = 0;
     // Typing on the page's own keyboard: SDL's text input on while the page has one (the engine's start_text_input with the
     // game's keyboard: the system's screen keyboard stays closed), the letters and the typing keys held.
     menu::KeyboardTyping typing_;

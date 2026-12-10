@@ -498,6 +498,23 @@ Project* Runtime::project_of(const LiveWidget& page) {
     return project_.get();
 }
 
+std::shared_ptr<LiveWidget> Runtime::borrowed_page(const std::string& project, const std::string& page, Project*& files) {
+    files = nullptr;
+    Borrowed& b = borrowed_[project];
+    if (!b.tried) {
+        b.tried = true;
+        if (read_("projects/" + project + "/" + project + ".mproject")) try {
+            b.files = load_project_files(project, config_.language);
+            b.root = LiveWidget::build(b.files->layout(), nullptr, this);
+        } catch (const std::exception&) {
+            b.files.reset(), b.root.reset();
+        }
+    }
+    if (!b.root) return nullptr;
+    files = b.files.get();
+    return b.root->child(page);
+}
+
 std::shared_ptr<LiveWidget> Runtime::common_page(const std::string& name) {
     if (common_widget_)
         if (auto p = common_widget_->child(name)) return p;
