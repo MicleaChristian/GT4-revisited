@@ -345,6 +345,7 @@ front = 225/40R18            ; rear = ..., or size = ... for both; width and asp
 grip_pct = 105               ; its tires as sold
 [dealer]
 for_sale = yes               ; at its maker's dealer in Gran Turismo mode
+list = new                   ; which page: new (default), legendary (the Legendary cars) or both; a page the maker lacks appears
 thumb = images/thumb.png     ; the car's icon (the car strips, Car database, save editor); logo = the name's artwork (PNG)
 [model]
 file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited's MODDING.md "Car models" says); also

@@ -360,6 +360,55 @@ TEST(mod_car_added_later) {
     CHECK(menu::refresh_mod_cars(*rt).empty());
 }
 
+// [dealer] list (issue #468): a car for the Legendary page, one for both pages, and a New car of a maker that has only Legendary
+// cars on the disc (Plymouth): its list is made so the New cars button shows; taken out again, the lists go as they were.
+TEST(mod_car_dealer_pages) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto menus_list = std::make_shared<std::string>();
+    std::unique_ptr<menu::Runtime> rt = menus_with(*disc, menus_list);
+    auto press = [&](std::initializer_list<menu::Key> keys) {
+        for (menu::Key k : keys) rt->key(k), rt->settle();
+    };
+    rt->game().card.has_game_data = true, rt->game().username = "Player";
+    rt->boot();
+    rt->start_project(rt->first_project());
+    rt->settle();
+    if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
+    CHECK(rt->finished() && rt->advance());
+    rt->settle();
+    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
+    rt->settle();
+    const auto items = [&](const char* module, const char* maker) {
+        return rt->vm().lookup(std::string("GTmodeProject::") + module + "::" + maker + "_carlist").items();
+    };
+    const auto count = [&](const char* module, const char* maker) { return rt->vm().lookup(std::string("GTmodeProject::") + module + "::" + maker + "_carnum").i; };
+    const auto has = [&](const char* module, const char* maker, const char* label) {
+        const std::vector<script::Value>* v = items(module, maker);
+        return v && std::any_of(v->begin(), v->end(), [&](const script::Value& x) { return x.as_string() == label; });
+    };
+    const size_t alfa_new = items("NewCarData", "alfaromeo") ? items("NewCarData", "alfaromeo")->size() : 0;
+    const bool plymouth_new_before = items("NewCarData", "plymouth") != nullptr;
+    const size_t plymouth_old = items("LegendCarData", "plymouth") ? items("LegendCarData", "plymouth")->size() : 0;
+    *menus_list = write_car("gt4r_test_alfa_both_26.ini", "[car]\nlabel = gt4r_test_alfa_both_26\nname = Alfa Both `26\ndonor = _147_20_twinspark_02\n[dealer]\nlist = both\n") +
+                  write_car("gt4r_test_alfa_old_26.ini", "[car]\nlabel = gt4r_test_alfa_old_26\nname = Alfa Old `26\ndonor = _147_20_twinspark_02\n[dealer]\nlist = legendary\n") +
+                  write_car("gt4r_test_plym_26.ini", "[car]\nlabel = gt4r_test_plym_26\nname = Plym New `26\ndonor = cuda_440_6_71\n");
+    CHECK(menu::refresh_mod_cars(*rt).size() == 3);
+    CHECK(has("NewCarData", "alfaromeo", "gt4r_test_alfa_both_26") && !has("NewCarData", "alfaromeo", "gt4r_test_alfa_old_26"));
+    CHECK(has("LegendCarData", "alfaromeo", "gt4r_test_alfa_both_26") && has("LegendCarData", "alfaromeo", "gt4r_test_alfa_old_26"));
+    CHECK(items("NewCarData", "alfaromeo")->size() == alfa_new + 1);
+    CHECK(count("LegendCarData", "alfaromeo") == s32(items("LegendCarData", "alfaromeo")->size()));
+    // Plymouth: a New cars list made (the disc had none), its count above 0; its Legendary cars kept.
+    CHECK(has("NewCarData", "plymouth", "gt4r_test_plym_26") && (plymouth_new_before || count("NewCarData", "plymouth") == 1));
+    CHECK(items("LegendCarData", "plymouth") && items("LegendCarData", "plymouth")->size() == plymouth_old);
+    // Taken out: the lists as they were.
+    *menus_list = "";
+    menu::refresh_mod_cars(*rt);
+    CHECK(!has("NewCarData", "alfaromeo", "gt4r_test_alfa_both_26") && !has("LegendCarData", "alfaromeo", "gt4r_test_alfa_old_26"));
+    CHECK(items("NewCarData", "alfaromeo")->size() == alfa_new && (plymouth_new_before || items("NewCarData", "plymouth") == nullptr));
+}
+
 
 // A save with a mod car whose mod was removed: the place is kept as it was (vacant to the pages), the car driven too, and the
 // car is back with its mod.

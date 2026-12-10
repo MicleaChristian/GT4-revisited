@@ -1,8 +1,11 @@
 // The mods' cars on the makers' lists (formats/db/mod_cars.h): Gran Turismo mode's dealers sell the cars of the script
 // module NewCarData (projects/gtmode/<zone>_carlist: `<maker>_carlist`, the labels in the order shown, and `<maker>_carnum`,
 // how many), which the dealer page hands to BuyCarRoot (gtmode's DealerRoot: NewCarData[dealer + "_carlist"]); Arcade's
-// makers' pages show the cars of the module CarData (projects/arcade/<zone>_carlist), alike. A mod car joins the end of its
-// maker's list as the file is read: Arcade's always, a dealer's when it is for sale.
+// makers' pages show the cars of the module CarData (projects/arcade/<zone>_carlist), alike. The dealer's Legendary cars page
+// is the sibling module LegendCarData (LegendCarData[dealer + "_carlist"]); DealerRoot shows the New / Legend buttons when
+// getCarNum(NewCarData / LegendCarData, dealer) (`<dealer>_carnum`) is above 0. A mod car joins the end of its maker's list as
+// the file is read: Arcade's always, a dealer's when it is for sale, on the page(s) of `[dealer] list` (new, legendary, both);
+// a maker without that page's list (Plymouth has no New cars) gets one made, so the page's button appears.
 //
 // The mods' makers (formats/db/mod_makers.h) join the menus as the game's own dealers are made: their numbers on the program's
 // makers' and tuners' lists (the cars' maker and brand), their names in the text "TunerName" (the pages' and the app's maker
@@ -33,32 +36,43 @@ using script::Value;
 
 namespace {
 
-void add_to(GameNatives& n, const std::shared_ptr<Module>& lists, bool for_sale_only) {
+// Which cars go on a module's lists: Arcade's CarData takes every car, the dealers' NewCarData the cars for sale with
+// `[dealer] list` new/both, LegendCarData (the Legendary cars page) the cars for sale with legendary/both.
+enum class Page { All, New, Legendary };
+
+bool wanted(const db::ModCarDef& def, Page page) {
+    switch (page) {
+    case Page::New: return def.for_sale && def.list_new;
+    case Page::Legendary: return def.for_sale && def.list_legendary;
+    default: return true;
+    }
+}
+
+void add_to(GameNatives& n, const std::shared_ptr<Module>& lists, Page page) {
     Database& d = n.db();
     if (!d.db) return;
     const db::ModCars& mods = d.db->mod_cars();
-    // A mod maker's list where it has a car to go on it.
-    for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
-        if (lists->find(m.key + "_carlist")) continue;
-        bool any = false;
-        for (const std::string& label : mods.labels()) {
-            const db::ModCarDef* def = mods.def(label);
-            const ByteSpan row = d.car_row(label);
-            any = any || (def && (!for_sale_only || def->for_sale) && row.size() > 0x0F && row[0x0F] == m.maker);
-        }
-        if (any) lists->define(m.key + "_carlist", Value::array({})), lists->define(m.key + "_carnum", Value::integer(0));
-    }
     for (const std::string& label : mods.labels()) {
         const db::ModCarDef* def = mods.def(label);
         const ByteSpan row = d.car_row(label);
-        if (!def || (for_sale_only && !def->for_sale) || row.size() < 0x18) continue;
+        if (!def || !wanted(*def, page) || row.size() < 0x18) continue;
         const auto maker = d.names.makers.find(row[0x0F]);
-        const std::shared_ptr<script::Variable> list = maker == d.names.makers.end() ? nullptr : lists->find(maker->second + "_carlist");
+        if (maker == d.names.makers.end()) {
+            n.rt.note("mod car " + label + ": no maker's name for its cars' list in " + lists->path());
+            continue;
+        }
+        // A maker's list where it has a car to go on it and the page has none of its own: a mod maker's, or a disc maker the
+        // page lacks (Plymouth has only Legendary cars on the disc: a mod car for its New cars page makes the list, and with
+        // `<maker>_carnum` above 0 DealerRoot shows the page's button).
+        if (!lists->find(maker->second + "_carlist"))
+            lists->define(maker->second + "_carlist", Value::array({})), lists->define(maker->second + "_carnum", Value::integer(0));
+        const std::shared_ptr<script::Variable> list = lists->find(maker->second + "_carlist");
         std::vector<Value>* items = list ? list->value.items() : nullptr;
         if (!items) {
             n.rt.note("mod car " + label + ": no list of its maker's cars in " + lists->path());
             continue;
         }
+        if (!lists->find(maker->second + "_carnum")) lists->define(maker->second + "_carnum", Value::integer(s32(items->size())));
         bool there = false;
         for (const Value& v : *items) there = there || v.as_string() == label;
         if (there) continue;
@@ -158,10 +172,10 @@ void add_mod_cars_to_lists(GameNatives& n, const std::shared_ptr<Module>& into) 
     if (!into) return;
     std::vector<std::weak_ptr<Module>>& kept = n.db().car_lists;
     if (std::none_of(kept.begin(), kept.end(), [&](const std::weak_ptr<Module>& m) { return m.lock() == into; })) kept.push_back(into);
-    // Gran Turismo mode's dealers (the cars for sale), Arcade's makers' pages (every car).
-    for (const auto& [name, for_sale_only] : {std::pair<const char*, bool>{"NewCarData", true}, {"CarData", false}})
+    // Gran Turismo mode's dealers (the cars for sale: New cars, Legendary cars), Arcade's makers' pages (every car).
+    for (const auto& [name, page] : {std::pair<const char*, Page>{"NewCarData", Page::New}, {"LegendCarData", Page::Legendary}, {"CarData", Page::All}})
         if (const std::shared_ptr<script::Variable> data = into->find(name))
-            if (const std::shared_ptr<Module> lists = data->value.as<Module>()) add_to(n, lists, for_sale_only);
+            if (const std::shared_ptr<Module> lists = data->value.as<Module>()) add_to(n, lists, page);
 }
 
 void add_mod_makers_to_menus(GameNatives& n) { add_mod_makers_to_nations(n); }
@@ -200,7 +214,7 @@ static void garage_with(GameState& s, Database& d) {
 // The labels out of the makers' lists of a script file (NewCarData's, CarData's), their counts down; a mod maker's list left
 // empty goes (its dealer leaves its country's page).
 static void remove_from_lists(Database& d, const std::shared_ptr<Module>& into, const std::set<std::string>& gone) {
-    for (const char* name : {"NewCarData", "CarData"}) {
+    for (const char* name : {"NewCarData", "LegendCarData", "CarData"}) {
         const std::shared_ptr<script::Variable> data = into->find(name);
         const std::shared_ptr<Module> lists = data ? data->value.as<Module>() : nullptr;
         if (!lists) continue;
@@ -215,7 +229,7 @@ static void remove_from_lists(Database& d, const std::shared_ptr<Module>& into, 
             const std::string maker = key.substr(0, key.size() - 8);
             if (const std::shared_ptr<script::Variable> count = lists->find(maker + "_carnum"); count && count->value.kind == Kind::Int)
                 count->value = Value::integer(s32(items->size()));
-            if (items->empty() && d.db->mod_makers().by_key(maker)) emptied.push_back(maker);
+            if (items->empty()) emptied.push_back(maker); // (a list the mods made: the disc's lists are never emptied by taking mod cars out)
         }
         for (const std::string& m : emptied) lists->members.erase(m + "_carlist"), lists->members.erase(m + "_carnum");
     }

@@ -339,7 +339,13 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 d.paints.push_back({key_raw, {u8(rgb >> 16), u8(rgb >> 8), u8(rgb)}});
             } else if (sn == "dealer") {
                 if (key == "for_sale") d.for_sale = yes(v);
-                else if (key == "description") d.description = v;
+                else if (key == "list") {
+                    const std::string w = to_lower(v);
+                    if (w == "new") d.list_new = true, d.list_legendary = false;
+                    else if (w == "legendary" || w == "legend" || w == "classic") d.list_new = false, d.list_legendary = true;
+                    else if (w == "both") d.list_new = d.list_legendary = true;
+                    else return fail("[dealer] list: new, legendary or both, not '" + v + "'");
+                } else if (key == "description") d.description = v;
                 else if (key == "picture") d.picture = v;
                 else if (key == "thumb") d.thumb = v;
                 else if (key == "logo") d.logo = v;
