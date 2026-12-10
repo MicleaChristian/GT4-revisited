@@ -60,7 +60,7 @@ inline constexpr bool kSwitchDefaults = false;
 struct Video {
     bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
     bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
-    bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = !kSwitchDefaults, texture_packs = true;
+    bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true;
     // Stretch images to 16:9: a mod's pictures drawn narrow for a TV that stretches the console's picture to 16:9 (4/3 wider in shape
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.
     Stretch stretch_16_9 = Stretch::Automatic;

@@ -10,7 +10,7 @@ differently and how it is built and tested.
 | --- | --- |
 | Drawing | The engine's OpenGL ES 3.0 renderer on Mesa's nouveau driver. SDL's Switch port has no SDL_GPU backend, so `[video] gpu` is not read. |
 | Window | Always the whole screen: 1280x720 handheld, the dock's resolution docked. |
-| Defaults | For the frame rate: no anti-aliasing, dynamic resolution on, and the original's quality everywhere (car detail, reflections, the menus' cars at 640x448, the race models' own wheels). Settings changes them. |
+| Defaults | For the frame rate: no anti-aliasing, dynamic resolution on, and the original's quality everywhere (car detail, reflections, the race models' own wheels); the menus' cars stay at the 3D resolution. Settings changes them. |
 | Data folder | The folder the `.nro` is in (`config.ini`, saves, `gt4r.log`, `mods`, `music`). |
 | Disc image | No file window: the first `.iso` or `.chd` in the data folder is opened. *Choose a disc image* looks through the folder again. `[game] disc` in `config.ini` names another. |
 | Files to read | Where another platform opens a file window (a memory card image to import, a mod's `.zip`, a camera file), the newest fitting file in the data folder's `imports/` is taken. With none there, the page says where to put it. |
