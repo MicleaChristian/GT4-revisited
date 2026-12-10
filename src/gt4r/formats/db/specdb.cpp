@@ -3,6 +3,7 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/formats/db/mod_wheels.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/specdb_prologue.h"
 
 #include "base/log.h"
@@ -253,6 +254,7 @@ const ModMakers& SpecDb::mod_makers() {
 }
 
 std::optional<ModPicture> SpecDb::mod_picture(std::string_view path) {
+    if (const std::optional<ModPicture> p = mod_events().picture(path)) return p;
     if (const std::optional<ModCars::Picture> p = mod_cars().picture(path)) return ModPicture{p->disc, p->png};
     if (const std::optional<ModCars::Picture> p = mod_makers().picture(path)) return ModPicture{p->disc, p->png};
     return mod_wheels().picture(path);
@@ -297,7 +299,29 @@ void SpecDb::prepare_mods() {
         if (l) mods_->extend(name, *l), wheels_->extend(name, *l);
     for (auto& [name, s] : strings_)
         if (s) mods_->extend(name, *s);
+    // The mods' events, worked out on the tables as they stand now (mod cars in), then added to every table read and to come.
+    ModEvents ev;
+    if (!prologue_)
+        if (const std::optional<Bytes> list = read_("mods/.cars"); list && !list->empty()) try {
+                ev = ModEvents::build(*this, std::string_view(reinterpret_cast<const char*>(list->data()), list->size()));
+                for (const ModEventStatus& s : ev.statuses())
+                    if (s.loaded()) LOG_INFO("Mod event %s (%s): loaded", s.series.c_str(), s.mod.c_str());
+                    else LOG_WARN("Mod event %s (%s): %s", s.series.c_str(), s.mod.c_str(), s.error.c_str());
+            } catch (const std::exception& e) {
+                LOG_WARN("Mod events: %s", e.what());
+                ev = ModEvents();
+            }
+    events_ = std::make_unique<ModEvents>(std::move(ev));
+    for (auto& [name, t] : tables_)
+        if (t) events_->extend(name, *t);
+    for (auto& [name, l] : labels_)
+        if (l) events_->extend(name, *l);
     mods_state_ = 2;
+}
+
+const ModEvents& SpecDb::mod_events() {
+    prepare_mods();
+    return *events_;
 }
 
 const ModWheels& SpecDb::mod_wheels() {
@@ -385,6 +409,8 @@ std::optional<Bytes> SpecDb::race_file(u32 race_row) {
     prepare_mods();
     if (mods_)
         if (std::optional<Bytes> f = mods_->race_file(race_row)) return f;
+    if (events_)
+        if (std::optional<Bytes> f = events_->race_file(race_row)) return f;
     char name[40];
     std::snprintf(name, sizeof name, "RACES/%08X%08X", 35u, race_row);
     return read_(folder_ + name);
@@ -400,6 +426,7 @@ const Table* SpecDb::table(const std::string& name) {
         if (t && prologue_) t = prologue::to_gt4(name, *t, *this);
         if (t && mods_) mods_->extend(name, *t);
         if (t && wheels_) wheels_->extend(name, *t);
+        if (t && events_) events_->extend(name, *t);
         it = tables_.emplace(name, std::move(t)).first;
     }
     return it->second ? &*it->second : nullptr;
@@ -414,6 +441,7 @@ const Labels* SpecDb::labels(const std::string& name) {
         if (l && prologue_) l = prologue::to_gt4(std::move(*l));
         if (l && mods_) mods_->extend(name, *l);
         if (l && wheels_) wheels_->extend(name, *l);
+        if (l && events_) events_->extend(name, *l);
         it = labels_.emplace(name, std::move(l)).first;
     }
     return it->second ? &*it->second : nullptr;

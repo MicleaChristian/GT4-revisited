@@ -279,9 +279,15 @@ void start_quick_work(Runtime& rt, const RaceRequest& q) {
     }
     // The player's own start of an event (0x114334, a championship's 0x119A78: the event's license).
     if (const std::shared_ptr<GameNatives> n = natives_of(rt); n && (q.sequence == "solo_event" || q.sequence == "championship")) {
+        std::string found = q.race;
         ByteSpan row;
         for (const std::string& label : db::race_labels(q.race, rt.region()))
-            if (row.empty() && !label.empty()) row = n->db().row("RACE", label);
+            if (row.empty() && !label.empty()) {
+                row = n->db().row("RACE", label);
+                if (!row.empty()) found = label;
+            }
+        if (q.sequence == "championship" && (!s.suspended || s.series.label != found))
+            s.series = {found, 0, series_race_count(found), {}};
         w.set("IsASpec", event_aspec_allowed(n->db(), s, r8(row, 0x45)) ? 1 : 0);
     }
     // The photo drive's fill (0x11B2D0): A-spec and B-spec both offered (+0x490, +0x494 = 1) whatever the course; its page's
@@ -378,8 +384,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
     const std::string race = known(r.race);
     const u64 race_code = d.code(kRaceTable, race);
     const int unit = d.race_unit(race);
-    u32 dummy = 0;
-    u32& w = unit >= 0 ? s.race_units[size_t(unit)] : dummy;
+    u32& w = unit >= 0 ? s.race_units[size_t(unit)] : s.mod_race_units.emplace(race, 0xFFF0u).first->second;
     const ByteSpan row = d.row("RACE", race);
     auto prize_of = [&row](int place) { return place >= 0 && place < 6 && row.size() >= 0x2C ? s64(u16(row[0x20 + 2 * size_t(place)] | row[0x21 + 2 * size_t(place)] << 8)) * 100 : 0; };
     static const char* const kNames[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
@@ -557,9 +562,10 @@ s64 Runtime::race_finished(const RaceResult& r) {
                 const ByteSpan srow = row;
                 grand = srow.size() >= 0x2E ? s64(s16(u16(srow[0x2C] | srow[0x2D] << 8))) * 100 : 0;
                 if (series_unit >= 0) unit_result(s.race_units[size_t(series_unit)], 2, 0);
+                else if (!series.empty()) unit_result(s.mod_race_units.emplace(series, 0xFFF0u).first->second, 2, 0);
                 day.b2 = 0;
             }
-            if (unit >= 0) unit_result(w, 2, u32(place < 0 ? 15 : place));
+            unit_result(w, 2, u32(place < 0 ? 15 : place));
             work.set("GrandPrize", s32(grand));
             work.set("SeriesRank", s32(rank));
         }

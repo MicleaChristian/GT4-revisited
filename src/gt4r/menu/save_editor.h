@@ -63,7 +63,7 @@ public:
     bool ending_seen() const { return state().option_int("can_watch_ending") != 0; }
     void set_ending_seen(bool on) { state().options["can_watch_ending"] = s32(on); }
     std::string championship_under_way(); // its name; "" : none
-    void abandon_championship() { state().suspended = 0; }
+    void abandon_championship() { state().suspend_series(false); }
 
     // ---- Licenses
     enum Medal { kNone, kBronze, kSilver, kGold };

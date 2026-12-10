@@ -292,6 +292,7 @@ void Runtime::install_natives() {
         const std::string path = a[0].to_string();
         bool found = project_->has_entry(current_page() ? current_page()->name : std::string(), path);
         for (const auto& page : open_pages()) found = found || project_->has_entry(page->name, path);
+        if (!found) found = mod_picture_size(*this, path).has_value();
         return Value::integer(found);
     };
     update->method("existGpbBinary", exists_fn);
