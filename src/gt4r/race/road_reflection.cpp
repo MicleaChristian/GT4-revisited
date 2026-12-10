@@ -67,22 +67,6 @@ std::array<u8, 3> road_reflection_color(ByteSpan env0) {
     return c;
 }
 
-ReflectionSize road_reflection_size(std::array<int, 2> size, int blur, std::array<int, 2> pixels, std::array<float, 2> frame) {
-    ReflectionSize r;
-    r.size = size;
-    r.passes = {blur, blur};
-    if (pixels[0] <= 0 || pixels[1] <= 0 || frame[0] <= 0 || frame[1] <= 0) return r;
-    for (size_t a = 0; a < 2; ++a) {
-        if (size[a] <= 0) continue;
-        float s = float(pixels[a]) / frame[a];
-        if (blur > 0) s = std::min(s, std::sqrt(float(ReflectionSize::kMaxPasses) / float(blur)));
-        r.size[a] = std::max(1, int(std::lround(float(size[a]) * s)));
-        r.scale[a] = float(r.size[a]) / float(size[a]);
-        r.passes[a] = std::clamp(int(std::lround(float(blur) * r.scale[a] * r.scale[a])), 0, ReflectionSize::kMaxPasses);
-    }
-    return r;
-}
-
 std::array<float, 2> road_reflection_span(int size, int blur, int at, int passes) {
     if (size <= 0 || at <= 0) return {0, 1};
     const float s = float(at) / float(size);
@@ -109,13 +93,13 @@ bool RoadReflection::load(render::GpuContext& ctx, const gt3r::Vfs& vfs, ByteSpa
     std::memset(env.data() + 0xC2C, 0, 4);
     if (!wet_.load(ctx, vfs, course, env)) return false;
     width_ = wet_.params().width, height_ = wet_.params().height;
-    resize(road_reflection_size({width_, height_}, blur_, {}, {}));
+    resize(gt3r::race::wet_road_size({width_, height_}, blur_, {}, {}));
     LOG_INFO("Road reflection: GT4's %d blur pass(es) and composite (0 .. %.1f x %.1f texels, color %d %d %d)", blur_,
              double(road_reflection_extent(width_, blur_)), double(road_reflection_extent(height_, blur_)), color_[0], color_[1], color_[2]);
     return true;
 }
 
-void RoadReflection::resize(const ReflectionSize& at) {
+void RoadReflection::resize(const gt3r::race::WetRoadSize& at) {
     at_ = at;
     // A blur pass: the whole other buffer through an NDC quad, texture coordinates half a texel right and down (0x3414C8 ..
     // 0x341534: (0.5, 0.5) .. (w + 0.5, h + 0.5) texels), each pixel the GS's filter of its own texel and the next ones; and
@@ -139,7 +123,7 @@ SDL_GPUTexture* RoadReflection::render(render::View3D& v, const render::Mat4& vi
     if (!wet_.active() || !ctx_) return nullptr;
     // The picture's size for the view's: a new one only past a tenth of the old (the dynamic 3D scale moves in small steps,
     // and each new size makes new buffers), or back at the original's.
-    const ReflectionSize want = road_reflection_size({width_, height_}, blur_, pixels, frame);
+    const gt3r::race::WetRoadSize want = gt3r::race::wet_road_size({width_, height_}, blur_, pixels, frame);
     auto close = [](int a, int b) { return b > 0 && std::abs(a - b) * 10 <= b; };
     const bool original = want.size[0] == width_ && want.size[1] == height_;
     if (want.size != at_.size && (original || !close(want.size[0], at_.size[0]) || !close(want.size[1], at_.size[1]))) resize(want);
@@ -153,10 +137,13 @@ SDL_GPUTexture* RoadReflection::render(render::View3D& v, const render::Mat4& vi
     bo.frustum_cull = false;
     bo.sort_blended = false;
     int k = 0; // (the picture is slot 0; the passes take 1 and 2 by turns)
+    // The GS's filter (each lerp truncated, about a level of light lost a pass) only at the original's size, as the engine's
+    // WetRoad::render: a larger picture's many more steps filter plainly, or they would darken it by several levels.
+    const bool gs = w == width_ && h == height_;
     auto pass = [&](const render::GpuModel* q) {
         render::DrawItem it{q, {}, 0};
         it.texture = t;
-        it.gs_bilinear = true;
+        it.gs_bilinear = gs;
         it.wheel_steps = {float(w), float(h), 0, 0};
         t = v.render_offscreen(1 + (k++ & 1), w, h, {}, {}, {0, 0, 0}, {it}, bo);
         return t != nullptr;

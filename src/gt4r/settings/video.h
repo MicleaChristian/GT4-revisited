@@ -60,7 +60,7 @@ struct Video {
     // loads; off: the race models' (a picture on a disc for the rim).
     bool showroom_wheels = !gt3r::platform::is_mobile();
     // Reflection quality: the road's reflection picture and the cars' reflection cube at the 3D picture's resolution (their sizes
-    // against the view as the original's against its frame; race::road_reflection_size), or at the game's own sizes. (Taken at
+    // against the view as the original's against its frame; gt3r::race::wet_road_size), or at the game's own sizes. (Taken at
     // each picture.)
     bool sharp_reflections = !gt3r::platform::is_mobile(); // (High on computers, Original on phones and tablets)
     CarDetail car_detail = gt3r::render::default_car_detail(gt3r::platform::is_mobile()); // (taken at each picture)

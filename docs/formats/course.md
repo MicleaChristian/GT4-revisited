@@ -342,9 +342,9 @@ That is at the original's 448 lines. With Reflection quality High (`[video] refl
 original's view's (448; a stacked split half's 224), in steps of 32 pixels, 64 to 1,024 a face on a computer and 512 on a phone or tablet (a photo's too),
 so the map holds as many pixels against the view as the original's against its frame (about 320 at 1080 lines). A new size only
 once the wanted one is three quarters of a step from the size there (the dynamic 3D scale moves in small steps). A larger
-face is blurred towards the original's softness (`[video] cube_blur`, default 0.5 of it, 0 none) by the engine as each face is
+face is blurred to half the original's softness by the engine as each face is
 drawn (`View3D::render_env_cube`'s `blur`, `render::env_cube_blur_passes`): half-texel bilinear passes over each face, up-left
-and down-right by turns, each spreading a quarter texel squared an axis, as many as (size / 128)² / 6 x the amount / 0.25 (a
+and down-right by turns, each spreading a quarter texel squared an axis, as many as (size / 128)² / 6 x 0.5 / 0.25 (a
 128-pixel face's texel, sampled bilinearly, spreads 1/6 texel² an axis), at most 16.
 **Its reach**: the original's panels end at a far plane 200 m along each panel's axis, so it reaches 200 m on the axis and further
 off it (about 1,150 m towards the pole, 200 / cos 80 degrees); ours drops slot 5's meshes lying wholly beyond 200 m of the map's
@@ -357,7 +357,9 @@ panels (an engine change, not made).
 Code: `CourseScene::reflection_course` hands slots 9, 10, 13 and 14 to the shared engine's pass
 (`engine/gt3r/src/race/wet_road.*`) as a course file of its layout; slot 50's sky is drawn into
 the buffer first. `race::RoadReflection` (`src/gt4r/race/road_reflection.*`) draws that pass's
-picture at the 3D picture's resolution without its blur and does GT4's blur passes and composite (below). Not drawn: the lamp streaks. The engine lays the alpha clear and the composite
+picture without its blur (with Reflection quality High at the 3D picture's resolution; Original
+keeps the game's size) and does GT4's blur passes and composite (below). Not drawn: the lamp
+streaks. The engine lays the alpha clear and the composite
 on quads just past 0.1 m from the camera (Gran Turismo 3's near plane); Gran Turismo 4's cameras other than a car's own move
 their near plane out with the lens (`race::lens_near`: the replay cameras, the start and scenic shots, the scene behind the
 menus), so `RoadReflection::add_frame_items` scales those quads about the camera past the view's own near plane.
@@ -400,13 +402,15 @@ the full scenery.
   90 90 90 on 9, 0 0 0 on 6; blur 0 on 74, 1 to 8 on 36 (test `road_reflection_courses_disc`).
 - Ours: with Reflection quality High (Settings → Display, `[video] reflections`; Original: the program's size and passes)
   the buffer is drawn at the 3D picture's resolution (Gran Turismo 4's discs;
-  `race::road_reflection_size`): along each axis +0xC24 / +0xC28 times the race view's pixels over
+  the engine's `race::wet_road_size`, `engine/gt3r/src/race/wet_road.h`): along each axis +0xC24 / +0xC28 times the race view's pixels over
   the original's view of its 640 x 448 frame (a split screen's half: 640 x 224 stacked, 320 x 448
   side by side), so the picture is as fine against the view as the original's is against its frame
   (dry Tsukuba's 64 x 64 is 192 x 154 at 1920 x 1080). The blur keeps the original's spread on screen:
   its n passes of half a texel right and down (a spread of n / 4 texels squared) become n x s^2
   half-texel steps along an axis s times as fine, both axes together as the original's passes and
-  the rest along the finer one, at most 24 an axis (past that the scale is held to sqrt(24 / n)). The
+  the rest along the finer one, at most 24 an axis (past that the scale is held to sqrt(24 / n)).
+  The steps filter as the GS does (each lerp truncated, about a level of light lost a step) only at
+  the original's size; a larger picture's filter plainly. The
   steps' drift past the original's (n x s / 2 texels) is taken off the composite's texture
   coordinates, which are the original's 0 .. w + 0.5 - n at the scale
   (`race::road_reflection_span`), so the picture lies on the road where the original's does. The

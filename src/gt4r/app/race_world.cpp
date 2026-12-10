@@ -2092,15 +2092,14 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
                 size = std::clamp(size, 64, most);
             }
             v.env_size = size;
-            // High's cube blurred as soft as `[video] cube_blur` of the original 128-pixel cube's (default a half; 0: none),
-            // by the engine as each face is drawn (render::env_cube_blur_passes).
+            // High's cube blurred to half the original 128-pixel cube's softness, by the engine as each face is drawn
+            // (render::env_cube_blur_passes).
             int blur = 0;
             if (app_.video().sharp_reflections) {
-                float amount = 0.5f;
-                if (const auto s = app_.config().get("video", "cube_blur")) amount = std::strtof(s->c_str(), nullptr);
-                blur = render::env_cube_blur_passes(size, 128, amount);
+                constexpr float kCubeSoftness = 0.5f;
+                blur = render::env_cube_blur_passes(size, 128, kCubeSoftness);
                 if (blur != v.cube_blur_passes)
-                    LOG_INFO("Cube blur: %d pass(es) a face at %d pixels (%.2f of the original's softness)", blur, size, double(amount));
+                    LOG_INFO("Cube blur: %d pass(es) a face at %d pixels (%.2f of the original's softness)", blur, size, double(kCubeSoftness));
                 v.cube_blur_passes = blur;
             }
             if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu, blur))
