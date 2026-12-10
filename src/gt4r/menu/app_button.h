@@ -24,9 +24,11 @@ inline AppButton app_button(std::string_view project, std::string_view page) {
 
 // Whether Select does what the button does, on a page with one: only where the page's scripts do nothing with Select.
 // Arcade's top page has no use for it; Prologue's board takes it while the focus is in its ring of signs (`in_ring`: between
-// the status and the tests), and the button is hidden then; Gran Turismo mode's map reads it only as the first key of a longer sequence of buttons (its key
-// handler compares the key with Select's number, 0xFF63), so there Select is the button's. The controller pages: Select
-// opens Controller Settings; the Screen page, Display Settings.
+// the status and the tests), and the button is hidden then. Gran Turismo mode's map reads it (0xFF63) only as the first and last
+// key of its button code (16 keys; 10,000,000 credits once more than 365 days have passed): Select is the button's there, so that
+// code cannot be entered. The Driving Missions page (MissionRoot) has a code that does the same, and the license and event pages
+// have theirs: Select is the page's on all of them. The controller pages: Select opens Controller Settings; the Screen page,
+// Display Settings.
 inline bool select_is_app_button(std::string_view project, std::string_view page, bool in_ring) {
     switch (app_button(project, page)) {
     case AppButton::Keys:

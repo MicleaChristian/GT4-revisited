@@ -884,8 +884,9 @@ private:
     // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
     // the page, else over the page's bottom left corner (menu::app_button_top_over_page); moved up clear of the on-screen
     // controls.
-    // `whole`: outside the game area, drawn across the whole window; `raised`: moved up clear of the on-screen controls.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& raised) const {
+    // `whole`: outside the game area, drawn across the whole window; `raised`: moved up clear of the on-screen controls;
+    // `over`: over the page, no bar having room for it.
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& raised, bool& over) const {
         constexpr float kMinBar = 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
@@ -905,7 +906,7 @@ private:
         gt3r::UiRect b;
         if (x - left >= kMinBar) b = {left + 6, kH - 46, std::min(x - left - 12, 90.0f), 22};
         else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
-        else b = {x + 6, std::round(menu::app_button_top_over_page(page_id().first, page_id().second) * kH / 480), 74, 22};
+        else b = {x + 6, std::round(menu::app_button_top_over_page(page_id().first, page_id().second) * kH / 480), 74, 22}, over = true;
         const gt3r::TouchRect r = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h});
         raised = r.y < b.y - 0.5f;
         b = {r.x, r.y, r.w, r.h};
@@ -934,23 +935,27 @@ private:
         // Prologue's board while the focus is in its ring of signs: Select is the board's (to the status), and the button is
         // not shown; it is back with the focus out of the ring.
         if (!select_is_ours()) return void(button_shown_ = false);
-        bool whole = false, raised = false;
-        const gt3r::UiRect b = menu_button_ = slide_menu_button(menu_button_rect(*app_, ui, x, whole, raised));
+        bool whole = false, raised = false, over = false;
+        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, raised, over);
+        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it up; on a touch
+        // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
+        // the page, in the button itself, clear of what the page shows there (the map's help line, the board's signs).
+        const bool prompt = !raised && (!app_->touch_ui() || SDL_HasGamepad());
+        const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
+        to.w += inside;
+        const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         fade_menu_button(hover);
-        // With a controller connected, its Select does the same: the button says so, unless the on-screen controls are shown
-        // and have moved it up.
-        const bool prompt = !raised && SDL_HasGamepad() && select_is_ours();
-        // Under it in the bar beside the page; beside it over the page (clear of the copyright line) and in the bar under it.
         const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {
             const gt3r::UiRect d{b.x + dx, b.y + dy, b.w, b.h};
-            if (draw_game_button(d, scale, prompt, under)) return;
-            ui.button(d, "GT4R", hover, false);
-            if (!prompt) return;
-            if (under) ui.text_center_in(d.x, d.w, d.bottom() + 3, "Select", colors::kText);
-            else ui.text(d.right() + 5, d.y + 5, "Select", colors::kText);
+            const bool game = draw_game_button(d, inside);
+            if (!game) ui.button(d, inside > 0 ? "GT4R menu {Select}" : "GT4R menu", hover, false);
+            if (!prompt || (over && !game)) return;
+            if (over) ui.text(d.right() - inside, d.y + 8, "{Select}", Color{24, 20, 10});
+            else if (under) ui.text_center_in(d.x, d.w, d.bottom() + 3, "{Select}", colors::kText);
+            else ui.text(d.right() + 5, d.y + 8, "{Select}", colors::kText);
         };
         if (whole) app_->touch_overlay().draw_whole_window(ui, draw);
         else draw(0, 0);
@@ -1010,15 +1015,15 @@ private:
         return g;
     }
     // Drawn at `d`, at its own height (a frame's corners need it: a lower one folds them over), its parts' rectangles as wide
-    // as it, its lit face as lit as button_lit_, "GT4R" on it, and with a
-    // controller "Select" in white in its font under it or beside it. False when the disc has no such button.
-    bool draw_game_button(const gt3r::UiRect& d, float scale, bool prompt, bool under) {
-        if (!live_drawer_ || !runtime_ || scale <= 0) return false;
+    // as it, its lit face as lit as button_lit_, "GT4R menu" on it, narrowed to fit, with `free` UI units at its right left for
+    // the key's name. False when the disc has no such button.
+    bool draw_game_button(const gt3r::UiRect& d, float free) {
+        if (!live_drawer_ || !runtime_) return false;
         const std::optional<GameButton> g = game_button();
         if (!g) return false;
-        const menu::Rect own = g->button->data.rect("geometry").value_or(menu::Rect{0, 0, d.w / scale, d.h / scale});
+        const menu::Rect own = g->button->data.rect("geometry").value_or(menu::Rect{});
         if (own.h <= 0) return false;
-        scale = d.h / own.h;
+        const float scale = d.h / own.h;
         const float w = d.w / scale, h = own.h;
         auto copy = [](const LiveWidget& from, float x, float y, float cw, float ch, float opacity) {
             LiveWidget c;
@@ -1034,22 +1039,17 @@ private:
             const bool lit = name == g->lit;
             if (name == g->hidden || (lit && button_lit_ <= 0)) continue;
             const menu::Rect r = part->data.rect("geometry").value_or(menu::Rect{0, 0, own.w, own.h});
-            LiveWidget c = copy(*part, r.x, r.y, std::max(1.0f, r.w + w - own.w), std::max(1.0f, r.h + h - own.h), lit ? button_lit_ : 1);
-            if (name == g->label) {
-                c.set_property("text", script::Value::string("GT4R"));
+            // (The label clear of the button's sides; Prologue's font draws a little wider than it measures.)
+            const bool label = name == g->label;
+            const float part_x = label ? std::max(r.x, 6.0f) : r.x;
+            const float part_w = label ? std::min(r.x + r.w + w - own.w, w - (runtime_->is_prologue() ? 12 : 6)) - part_x - free / scale : r.w + w - own.w;
+            LiveWidget c = copy(*part, part_x, r.y, std::max(1.0f, part_w), std::max(1.0f, r.h + h - own.h), lit ? button_lit_ : 1);
+            if (label) {
+                c.set_property("text", script::Value::string("GT4R menu"));
                 c.set_property("align", script::Value::integer(4));
+                c.set_property("adjust_scale", script::Value::integer(1));
             }
             live_drawer_->draw_at(*g->files, g->page, c, d.x, d.y, scale);
-        }
-        if (prompt) {
-            LiveWidget select = copy(*g->button->child(g->label), 0, 0, under ? w : 80, 20, 1);
-            select.set_property("text", script::Value::string("Select"));
-            select.set_property("align", script::Value::integer(under ? 1 : 3));
-            std::vector<script::Value> white;
-            for (int i = 0; i < 4; ++i) white.push_back(script::Value::integer(255));
-            select.set_property("text_color", script::Value::array(std::move(white)));
-            if (under) live_drawer_->draw_at(*g->files, g->page, select, d.x, d.bottom() + 2, scale);
-            else live_drawer_->draw_at(*g->files, g->page, select, d.right() + 5, d.y + (d.h - 20 * scale) / 2, scale);
         }
         return true;
     }
