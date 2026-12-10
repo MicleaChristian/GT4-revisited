@@ -98,7 +98,10 @@ key is held (the scripts' `repeat_start`).
 Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mouse's left button
 (`app/screen_photo.cpp`), made of the pad's moves above:
 
-- The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch").
+- The pages: taps, sliders and lists as on the menus' pages (docs/formats/menu.md "Mouse and touch"). A drag on the focal
+  length, the aperture or the map's length sets the value straight, on the bar's `step`: their scripts take any value in the
+  range (they change only the step, the focal length's and the map's growing while a key is held, the aperture's 1; with
+  `photo_professional` the aperture's f-number is the program's at the value's whole part).
 - A round button (Pan, Roll, Orbit, Move, Climb) held: the focus on it and Cross held, the finger's way from where it went down
   the left stick (its full way 144 UI units off); let go, Cross is let go.
 - The shutter (Shoot) held: the focus on it and Cross held, without the stick; let go, Cross is let go and the photo taken.
@@ -107,8 +110,10 @@ Gran Turismo 4 reads the pad alone; the photo page also takes a finger or the mo
 - The map while the car is moved: a drag from the car's mark moves it under the finger; a press off the mark turns it to face
   the finger; a tap on the mark is Cross. Triangle (the on-screen button) takes either back.
 - Two fingers on the map, in any mode: a pinch. The map shows the length it showed when the second finger went down, times the
-  fingers' first spread over their spread now, kept to the slider's range (the slider follows). A finger held on the map before
-  the pinch is given up: no move, no Cross.
+  fingers' first spread over their spread now, kept to the slider's range (the slider follows). A finger held still on the map
+  moves the car or the camera only after 0.1 s (at once when it moves or is let go), so a second finger down by then makes the
+  pinch with nothing moved; the first finger is given up (no move, no Cross). A finger held on a round button or the shutter
+  keeps its hold through a pinch.
 
 ### Rumble (ours)
 
