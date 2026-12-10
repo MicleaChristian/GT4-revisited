@@ -472,6 +472,7 @@ bool read_game(ByteSpan p, GameState& s, const Codes& codes, std::vector<int>* r
     if (s.riding_car >= 0 && size_t(s.riding_car) < s.garage.size() && s.garage[size_t(s.riding_car)].missing())
         s.riding_missing = s.riding_car, s.riding_car = -1;
     for (size_t i = 0; i < s.race_units.size(); ++i) s.race_units[i] = get32(p, kRaceUnits + 4 * i);
+    s.mod_race_units.clear(); // (a save of its own: save/memory_card.h)
     s.course_record.assign(p.begin() + kCourseRecord, p.begin() + kCourseRecord + menu::kCourseUnit * menu::kCourseUnits);
     s.machine_record.assign(p.begin() + kMachineRecord, p.begin() + kMachineRecord + menu::kCourseUnit * menu::kMachineUnits);
     s.license_record.assign(p.begin() + kLicenseRecord, p.begin() + kLicenseRecord + menu::kLicenseUnit * menu::kLicenseUnits);

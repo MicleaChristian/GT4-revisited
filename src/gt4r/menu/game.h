@@ -304,7 +304,9 @@ struct GameState {
     // Records: a race's result by its unit (the RACE table's place of its label), the license
     // tests' and the courses' rankings.
     std::array<u32, 768> race_units;
-    std::map<std::string, u32> mod_race_units; // in-memory records for mod events (initialized to 0xFFF0 = NONE)
+    // The mods' events' races' records (formats/db/mod_events.h), by race code, each a word as race_units' (none: 0xFFF0). Not
+    // in the game's save: a file beside it (save/memory_card.h).
+    std::map<std::string, u32> mod_race_units;
     Bytes license_record, course_record, machine_record;
     // Gran Turismo 4 Prologue's license units as its save holds them (48 x 0x2E0; save/prologue_data.h); empty: none.
     Bytes prologue_license;

@@ -5,11 +5,14 @@
 // them.
 //
 // What the database adds: a RACE row for each race, cloned from a base race of the disc (the file's `base` when the disc has
-// it, else the Sunday Cup's first race) with the course, laps, field size, prizes and license written over it, labelled
+// it, else the first race of the hall's first series: the Sunday Cup's, the Clubman Cup's, the GT All Stars') with the
+// course, laps, field size, prizes, entry rules and the drivers' pace, tire wear and catch-up written over it, labelled
 // `<series>_<count><round>` (`<series>_00NN` for single races, `<series>_<CC>NN` with its own `<series>_<CC>00` for a
 // championship of `CC` races, as `race_util.ad` and `series_race_count` read the count from those two digits), and the race's
-// pool of opponents (RACES/<35><row>): the cars of the file's [field] that have an ENEMY_CARS row, else the base race's own.
-// The menus list the series on a league page (menu/mod_event_lists.cpp).
+// pool of opponents (RACES/<35><row>, entries of ENEMY_CARS rows): the race's own lineup, else the file's [field]; a car
+// label there is the car as sold (an ENEMY_CARS row of the car and its own DEFAULT_PARTS set, no settings), an ENEMY_CARS
+// label that opponent of the disc, `tune:<name>` the car with the parts the [tune:<name>] section names (a DEFAULT_PARTS set
+// of its own); without any, the base race's pool. The menus list the series on a league page (menu/mod_event_lists.cpp).
 
 #include "gt4r/formats/db/specdb.h"
 
@@ -19,6 +22,11 @@
 #include <vector>
 
 namespace gt4r::db {
+
+// The hall a file's `league` lists the event in: "extreme" names the Extreme Hall, "professional" (or a GT3 Revisited file's
+// "r/pro/pro") the Professional Hall, anything else ("r/beginner/beginner", "r/amateur/amateur", none) the Beginner Hall.
+enum class ModEventHall { Beginner, Professional, Extreme };
+ModEventHall mod_event_hall(const std::string& league);
 
 struct ModEventStatus {
     std::string mod, file, series, error; // error empty: loaded
@@ -34,7 +42,15 @@ struct ModEventSeries {
     std::string flyer_disc;          // stand-in disc flyer ("piece/event_flyer/am_sunday.img") for size and fallback
     std::vector<std::string> races;  // the race codes, in order
     bool championship = false;
-    u32 fee = 0;
+    std::vector<int> points;         // a championship's points by place (1st first); empty: the program's
+    std::vector<std::pair<std::string, int>> prize_cars; // GENERIC_CAR label, paint (-1: any): the first given for a win
+};
+
+// What a race of a mod event asks of the race itself beyond its RACE row.
+struct ModRaceRules {
+    int start = -1; // -1 the course's start, 0 a standing start, 1 a rolling start
+    int grid = 0;   // 0 the game's grid; 1 the opponents in their pool's order from the front
+    int place = 0;  // 0 the player behind the opponents; 1 on pole
 };
 
 class ModEvents {
@@ -51,14 +67,18 @@ public:
     void extend(const std::string& table, Labels& l) const;
     std::optional<Bytes> race_file(u32 race_row) const;
     std::optional<ModPicture> picture(std::string_view path) const;
+    // A race code's (a race's or its championship's) series and rules; none for a code not of a mod event.
+    const ModEventSeries* series_of(const std::string& code) const;
+    const ModRaceRules* rules(const std::string& race) const;
 
 private:
     std::vector<ModEventSeries> series_;
     std::vector<ModEventStatus> statuses_;
     std::vector<std::pair<u32, Bytes>> rows_;
-    std::vector<std::pair<u32, Bytes>> allow_rows_;
-    std::vector<std::pair<std::string, u32>> labels_;
+    std::vector<std::pair<u32, Bytes>> allow_rows_, enemy_rows_, parts_rows_;
+    std::vector<std::pair<std::string, u32>> labels_, enemy_labels_, parts_labels_;
     std::map<u32, Bytes> pools_;
+    std::map<std::string, ModRaceRules> rules_;
 };
 
 } // namespace gt4r::db

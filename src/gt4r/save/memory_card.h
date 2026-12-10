@@ -65,6 +65,12 @@ private:
     u32 stamp_ = 0; // the garage header's stamp last seen (0: none yet)
 
     std::optional<Bytes> read(const std::string& file) const;
+    // The mods' events' records (GameState::mod_race_units): a text file beside the save's folder on the card
+    // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only
+    // into the game of that key.
+    std::string mod_records_file() const;
+    void write_mod_records(const menu::GameState& s) const;
+    void read_mod_records(menu::GameState& s) const;
     std::string icon_path() const; // the disc's icon for the save
     Result save_prologue(menu::GameState& s, const std::string* title); // a new save with a title, else written over
     bool write(const std::string& file, ByteSpan data) const;

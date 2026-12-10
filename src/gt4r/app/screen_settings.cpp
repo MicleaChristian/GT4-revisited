@@ -4,6 +4,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/app/app_identity.h"
 #include "gt4r/app/online.h"
@@ -928,7 +929,38 @@ private:
         for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
         mod_makers(app, *m);
         mod_cars(app, *m);
-        if (!m->events.empty() || !m->liveries.empty()) rows_.info("Events and liveries of mods are not read by this game yet", "");
+        mod_events(app, *m);
+        if (!m->liveries.empty()) rows_.info("Liveries of mods are not read by this game yet", "");
+    }
+    // A mod's events (formats/db/mod_events.h): each one's title and hall, or why it is not in the game, and what of its file
+    // this game does otherwise or leaves out.
+    void mod_events(App& app, const gt3r::ModInfo& m) {
+        if (m.events.empty()) return;
+        rows_.heading("Its events");
+        db::SpecDb* sdb = m.active() ? app.db() : nullptr;
+        if (!sdb) {
+            rows_.info(count_text(m.events.size(), "event", "events"), m.active() ? "the disc's car database is not read" : "not used");
+            return;
+        }
+        if (sdb->prologue()) {
+            rows_.info(count_text(m.events.size(), "event", "events"), "Gran Turismo 4 Prologue takes no mod events");
+            return;
+        }
+        const db::ModEvents& events = sdb->mod_events();
+        for (const db::ModEventStatus& e : events.statuses()) {
+            if (e.mod != m.id) continue;
+            const db::ModEventSeries* s = e.loaded() ? events.series_of(e.series + "_0000") : nullptr;
+            std::string name = s ? s->title : e.file.substr(e.file.find_last_of("/\\") + 1);
+            std::string where = e.error;
+            if (s) {
+                const db::ModEventHall h = db::mod_event_hall(s->league);
+                where = std::string("in the ") + (h == db::ModEventHall::Extreme ? "Extreme" : h == db::ModEventHall::Professional ? "Professional" : "Beginner") +
+                        " Hall, " + count_text(s->races.size(), "race", "races");
+            }
+            rows_.info(name, e.loaded() && !e.warnings.empty() ? where + "; " + e.warnings.front() : where);
+            if (e.loaded())
+                for (size_t i = 1; i < e.warnings.size() && i < 6; ++i) rows_.info("", e.warnings[i]);
+        }
     }
     // A mod's makers (formats/db/mod_makers.h): each one's name, or why it is not in the game.
     void mod_makers(App& app, const gt3r::ModInfo& m) {

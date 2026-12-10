@@ -7,6 +7,7 @@
 #include "gt4r/audio/race_playlist.h"
 
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/race_natives.h"
 #include "gt4r/sim/ai/grid.h"
 
 #include <cstdio>
@@ -469,7 +470,17 @@ TEST(disc_gt_mode_loop_championship_left) {
     f.press({menu::Key::Accept});
     const std::optional<menu::RaceRequest> again = f.rt->race_request();
     CHECK(again && again->sequence == "championship" && again->race == "jp_mazda_roadster_0500" && g.series.races_run == 1);
-    if (again) std::printf("  asked again: %s %s, %d of %d races run\n", again->sequence.c_str(), again->race.c_str(), g.series.races_run, g.series.race_count);
+    if (again) std::printf("  asked again: %s %s on %s, %d of %d races run\n", again->sequence.c_str(), again->race.c_str(), again->course.c_str(), g.series.races_run, g.series.race_count);
+    // It goes on with race 2: race 2's course, and the field that raced race 1 (its entrants, kept in the save).
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
+    const ByteSpan race2 = n ? n->db().row("RACE", "jp_mazda_roadster_0502") : ByteSpan();
+    CHECK(again && race2.size() >= 8 && again->course == n->db().label(u64(race2[0] | race2[1] << 8 | race2[2] << 16 | u32(race2[3]) << 24) | u64(34) << 32));
+    if (again) {
+        menu::RaceRequest field = *again;
+        CHECK(menu::resumed_championship_field(*f.rt, field) && field.overwrite_enemy_num == 5 && field.entries.size() == 6);
+        for (size_t k = 1; k < field.entries.size() && k < g.series.entrants.size(); ++k)
+            CHECK(field.entries[k] == n->db().label(g.series.entrants[k].code));
+    }
     print_stubs(f);
     CHECK(f.clean());
 }

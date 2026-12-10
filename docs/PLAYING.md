@@ -235,13 +235,36 @@ race display picture drawn larger than the original takes the original's place o
 liveries are not read.
 
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
-series joins the end of its league's list in Gran Turismo mode and in Quick race (`league = r/beginner/beginner`, or
-professional, or extreme; else the Beginner Hall), as a championship of its races (`championship = yes`) or as single
-races. What is read: `title`, `league`, `championship`, `prizes` (credits by place), `bonus`, `base` (a race of the disc whose
-rules fill what the file leaves out; else the Sunday Cup's first race), `[entry] license`, `[field] opponents` (cars of the
-disc or mod cars with an opponent row of the disc's; else the base race's opponents) and `[race1]` to `[race10]` with `course`
-(a course label of this disc), `laps` and `cars` (the grid is six at most, as the game's save keeps six drivers). The
-rest of the format (pictures, tunes, points, a prize car, the cars allowed) is not read yet.
+series joins the end of a hall's list in Gran Turismo mode: the Professional Hall for a `league` naming "professional" or
+"pro" (`r/pro/pro`), the Extreme Hall for "extreme", else the Beginner Hall. It is a championship of its races
+(`championship = yes`) or single races. The Mods screen lists each mod's events with their hall and number of races, or
+why one is not in the game, and what of its file this game does otherwise.
+
+- **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
+  the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
+  game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  one, the first race of the hall's first series: the Sunday Cup's, the Clubman Cup's or the GT All Stars'). There is no
+  entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
+  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars).
+- **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
+  (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`.
+- **The opponents**: `[field] opponents` and a single race's own `opponents` (a championship's races all race the field).
+  A car label there is the car as sold, a label of the disc's opponents (`gt4sample_megane_20_ide_00`) that opponent with
+  its parts and settings, `tune:<name>` the car of `[tune:<name>]` with its parts. Tune parts are GT3 Revisited's tune
+  shop names, made this game's parts: suspension, exhaust, NA tune, turbine kit (`tbk_1` to `tbk_4`), intercooler,
+  computer, port polish, engine balancing, displacement, clutch, flywheel, carbon driveshaft, transmission, limited-slip,
+  weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
+  `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
+  found, the base race's opponents race.
+- **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `cars` (the grid is six at most, as the
+  game's save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
+  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
+  (`1`: the player on pole).
+
+The events count for nothing of the game's own: the completion and the halls' locks are worked out without them. Their
+results and prize cars given are saved with the game, in a file beside the save (`<save>.modevents`).
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 

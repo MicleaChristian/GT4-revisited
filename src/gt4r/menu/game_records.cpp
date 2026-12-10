@@ -526,12 +526,20 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     // ---- Presents given: a bit a race (0 .. 867), then a bit a time present (0x439DC8 on).
     auto present = std::make_shared<Object>("MPresent");
     auto bit = [s](size_t n) -> std::pair<u32*, u32> { return {&s->presents[std::min<size_t>(n >> 5, s->presents.size() - 1)], 1u << (n & 31)}; };
-    present->method("getByRace", [bit](Vm&, const Value&, Args a) {
-        auto [w, m] = bit(size_t(std::max(arg_int(a, 0), 0)));
+    // (A mod event's prize car: its mark by its key, GameNatives::mod_presents.)
+    auto mod_present = [np](size_t i) -> const std::string* {
+        return i >= np->disc_presents && i - np->disc_presents < np->mod_presents.size() ? &np->mod_presents[i - np->disc_presents] : nullptr;
+    };
+    present->method("getByRace", [bit, mod_present, s](Vm&, const Value&, Args a) {
+        const size_t i = size_t(std::max(arg_int(a, 0), 0));
+        if (const std::string* key = mod_present(i)) return number(s->mod_race_units.count(*key) != 0);
+        auto [w, m] = bit(i);
         return number((*w & m) != 0);
     });
-    present->method("setByRace", [bit](Vm&, const Value&, Args a) {
-        auto [w, m] = bit(size_t(std::max(arg_int(a, 0), 0)));
+    present->method("setByRace", [bit, mod_present, s](Vm&, const Value&, Args a) {
+        const size_t i = size_t(std::max(arg_int(a, 0), 0));
+        if (const std::string* key = mod_present(i)) return s->mod_race_units[*key] = 1, Value{};
+        auto [w, m] = bit(i);
         *w |= m;
         return Value{};
     });

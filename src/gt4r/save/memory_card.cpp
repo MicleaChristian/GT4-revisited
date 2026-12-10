@@ -4,6 +4,8 @@
 #include "gt4r/save/prologue_data.h"
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -103,6 +105,36 @@ GameSave::GameSave(std::string card, Codes codes, Reader disc, std::string produ
     prologue_ = is_prologue_product(product);
     layout_ = layout_of_product(product);
     if (!card_.empty()) folder_ = (fs::path(card_) / name_).string() + "/";
+}
+
+std::string GameSave::mod_records_file() const { return card_.empty() ? std::string() : (fs::path(card_) / (name_ + ".modevents")).string(); }
+
+void GameSave::write_mod_records(const GameState& s) const {
+    const std::string path = mod_records_file();
+    if (path.empty()) return;
+    std::error_code ec;
+    if (s.mod_race_units.empty()) return void(fs::remove(path, ec));
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    char line[32];
+    std::snprintf(line, sizeof line, "key %08X\n", s.garage_key);
+    out << "GT4R mod event records\n" << line;
+    for (const auto& [code, word] : s.mod_race_units) {
+        if (word == 0x0000FFF0u || code.empty() || code.find_first_of(" \t\r\n") != std::string::npos) continue;
+        std::snprintf(line, sizeof line, " %08X\n", word);
+        out << code << line;
+    }
+}
+
+void GameSave::read_mod_records(GameState& s) const {
+    s.mod_race_units.clear();
+    const std::string path = mod_records_file();
+    if (path.empty()) return;
+    std::ifstream in(path, std::ios::binary);
+    std::string header, word, key;
+    if (!std::getline(in, header) || header != "GT4R mod event records" || !(in >> word >> key) || word != "key") return;
+    if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return; // (another game's: a save made or copied in since)
+    std::string code, value;
+    while (in >> code >> value) s.mod_race_units[code] = u32(std::strtoul(value.c_str(), nullptr, 16));
 }
 
 std::optional<Bytes> GameSave::read(const std::string& file) const {
@@ -273,6 +305,7 @@ Result GameSave::save(GameState& s) {
     if (!write(name_, scramble(to_layout(payload, layout_), 0, clock_word()))) return Result::DeviceError;
     s.garage_serial = serial;
     s.saved_image = payload;
+    write_mod_records(s);
     return Result::Ok;
 }
 
@@ -290,6 +323,7 @@ Result GameSave::load_instance(GameState& into) const {
     const std::optional<Bytes> file_payload = unscramble(*file, 0);
     const std::optional<Bytes> payload = file_payload ? from_layout(*file_payload, layout_) : std::nullopt;
     if (!payload || !read_game(*payload, into, codes_)) return Result::InvalidFile;
+    read_mod_records(into);
     return Result::Ok;
 }
 
@@ -345,6 +379,7 @@ Result GameSave::load(GameState& s) {
     loaded.last_sequence = s.last_sequence, loaded.next_sequence = s.next_sequence, loaded.last_menu_project = s.last_menu_project;
     loaded.next_menu_project = s.next_menu_project, loaded.last_menu_arg = s.last_menu_arg, loaded.next_menu_arg = s.next_menu_arg;
     loaded.menu_result = s.menu_result;
+    read_mod_records(loaded);
     s = std::move(loaded);
     return Result::Ok;
 }
@@ -355,6 +390,7 @@ Result GameSave::remove() {
     if (!connected()) return Result::NoCard;
     std::error_code ec;
     fs::remove_all(folder_, ec);
+    if (!ec) fs::remove(mod_records_file(), ec), ec.clear();
     return ec ? Result::DeviceError : Result::Ok;
 }
 
