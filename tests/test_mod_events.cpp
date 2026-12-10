@@ -3,7 +3,12 @@
 
 #include "menu_run_flow.h"
 
+#include "base/file.h"
+#include "formats/png_reader.h"
+#include "formats/png_writer.h"
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/mod_events.h"
+#include "vfs/mod_archive.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
@@ -282,5 +287,116 @@ TEST(disc_mod_event_points_and_prize_car) {
     for (const menu::GarageEntry& e : g.garage) got = got || (e.used && e.car == "lancer_ex_1800gsr_ic_turbo_83");
     std::printf("  won %d, prize car got %d, mark %d\n", int(m.won("am_x_m_prize_0200")), int(got), int(g.mod_race_units.count("present:am_x_m_prize_0200")));
     CHECK(r.ok && m.won("am_x_m_prize_0200") && got && g.mod_race_units.count("present:am_x_m_prize_0200"));
+    CHECK(m.f->clean());
+}
+
+// The Event creator's files (formats/db/mod_events.h): a file name from a title, a picture fitted to the banner, and an event
+// exported as a .zip that the Mods page's installer takes, read back as it was.
+TEST(mod_event_creator_files) {
+    CHECK(db::mod_event_id("Sunday Morning Cup!") == "sunday_morning_cup");
+    CHECK(db::mod_event_id("  ") == "event" && db::mod_event_id("Caf\xC3\xA9 Race") == "caf_race");
+    CHECK(db::mod_event_id(std::string(40, 'a')).size() == 32);
+    CHECK(std::string(db::mod_event_league(db::ModEventHall::Extreme)) == "extreme");
+    for (db::ModEventHall h : {db::ModEventHall::Beginner, db::ModEventHall::Professional, db::ModEventHall::Extreme})
+        CHECK(db::mod_event_hall(db::mod_event_league(h)) == h);
+
+    // A tall picture covers the banner: cropped to its shape, centered.
+    std::vector<u32> px(100 * 300, 0xFF0000FFu);
+    for (size_t y = 140; y < 160; ++y)
+        for (size_t x = 0; x < 100; ++x) px[y * 100 + x] = 0xFF00FF00u;
+    const std::optional<Bytes> banner = db::mod_event_picture(gt3r::encode_png(100, 300, px), db::kModEventPictureW, db::kModEventPictureH);
+    CHECK(banner.has_value());
+    if (banner) {
+        const gt3r::PngImage img = gt3r::decode_png(*banner);
+        CHECK(img.width == 640 && img.height == 285);
+        CHECK(img.rgba[size_t(142) * 640 + 320] == 0xFF00FF00u && img.rgba[320] == 0xFF0000FFu);
+    }
+    std::string why;
+    CHECK(!db::mod_event_picture(Bytes{1, 2, 3}, 10, 10, &why) && !why.empty());
+
+    gt3r::data::ModEventDef d;
+    d.title = "Export Cup", d.description = "Two races", d.league = "professional", d.championship = true;
+    d.prizes = {9000, 5000, 3000, 2000, 1000, 500}, d.bonus = 20000, d.points = {12, 9, 7, 5, 3, 1};
+    d.prize_cars = {{"civic_sir2_92", 1}};
+    d.field = {{"civic_sir2_92", 2}, {"tune:hot", 0xFFFFFFFFu}};
+    d.tunes = {{"hot", "lancer_ex_1800gsr_ic_turbo_83", {"nat_1", "tir_r3"}}};
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 4, r.skill = 1, r.start = 1, r.grid = 1, r.place = 1;
+    d.races = {r, r};
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_event_creator_zip";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "mods");
+    const Bytes zip = db::mod_event_zip(d, "export_cup", banner, std::nullopt);
+    CHECK(gt3r::write_host_file((dir / "export_cup.zip").string(), zip));
+    std::string err;
+    const std::unique_ptr<gt3r::ZipArchive> z = gt3r::ZipArchive::open((dir / "export_cup.zip").string(), &err);
+    CHECK(z != nullptr);
+    if (z) {
+        const std::optional<gt3r::ModArchivePlan> plan = gt3r::plan_mod_install(*z, "export_cup.zip", (dir / "mods").string(), &err);
+        CHECK(plan && plan->mods.size() == 1 && plan->mods[0].id == "export_cup" && plan->mods[0].name == "Export Cup");
+        if (plan) CHECK(gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
+    }
+    std::vector<std::string> failed;
+    const std::vector<gt3r::data::ModEventDef> back = db::read_mod_event_folder((dir / "mods" / "export_cup").string(), &failed);
+    CHECK(failed.empty() && back.size() == 1);
+    if (back.size() == 1) {
+        const gt3r::data::ModEventDef& b = back[0];
+        CHECK(b.id == "export_cup" && b.title == d.title && b.description == d.description && b.league == d.league && b.championship);
+        CHECK(b.prizes == d.prizes && b.bonus == d.bonus && b.points == d.points && b.prize_cars.size() == 1 && b.prize_cars[0].paint == 1);
+        CHECK(b.field.size() == 2 && b.field[0].color == 2 && b.field[1].label == "tune:hot" && b.tunes.size() == 1 && b.tunes[0].parts == d.tunes[0].parts);
+        CHECK(b.races.size() == 2 && b.races[1].laps == 4 && b.races[1].skill == 1 && b.races[1].start == 1 && b.races[1].grid == 1 && b.races[1].place == 1);
+        CHECK(b.picture == "pictures/export_cup.png" && b.icon.empty());
+        CHECK(std::filesystem::exists(dir / "mods" / "export_cup" / "pictures" / "export_cup.png"));
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+// What the Event creator offers on the disc: a part of every category the shops have for a car, each that fits it, and an event
+// made of them (as the creator writes it) loaded with no warning.
+TEST(disc_mod_event_creator_choices) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const std::string car = "lancer_ex_1800gsr_ic_turbo_83";
+    std::vector<std::string> parts;
+    {
+        ModEventFlow m(*disc, "none", "");
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        db::SpecDb& sdb = *n->db().db;
+        size_t offered = 0;
+        for (const db::ModTuneCategory& c : db::mod_tune_categories()) {
+            CHECK(!c.items.empty());
+            for (const auto& [item, stage] : c.items) {
+                CHECK(!stage.empty());
+                if (db::mod_tune_item_fits(sdb, car, item)) {
+                    if (offered++ == 0 || parts.empty() || parts.back().substr(0, 3) != item.substr(0, 3)) parts.push_back(item);
+                }
+            }
+        }
+        std::printf("  %zu parts fit %s; one each:", offered, car.c_str());
+        for (const std::string& p : parts) std::printf(" %s", p.c_str());
+        std::printf("\n");
+        CHECK(parts.size() >= 10);
+        CHECK(!db::mod_tune_item_fits(sdb, car, "ayc_on") && !db::mod_tune_item_fits(sdb, "no_such_car", "nat_1"));
+    }
+    gt3r::data::ModEventDef d;
+    d.id = "made", d.title = "Made", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+    d.prizes = {5000, 3000, 2000, 1000, 500, 250};
+    d.field = {{"gt4sample_megane_20_ide_00", 0xFFFFFFFFu}, {"tune:" + car + "_1", 0}, {"civic_sir2_92", 1}};
+    d.tunes = {{car + "_1", car, parts}};
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 2, r.cars = 3;
+    d.races = {r};
+    ModEventFlow m(*disc, "made", gt3r::data::format_mod_event(d));
+    CHECK(m.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    const db::ModEventStatus* st = nullptr;
+    for (const db::ModEventStatus& s : n->db().db->mod_events().statuses()) st = &s;
+    CHECK(st && st->loaded() && st->warnings.empty());
+    if (st)
+        for (const std::string& w : st->warnings) std::printf("  warning: %s\n", w.c_str());
+    const ByteSpan row = m.row("am_x_m_made_0001");
+    CHECK(row.size() > 0x43 && row[0x3E] == 4 && row[0x43] == 2);
     CHECK(m.f->clean());
 }

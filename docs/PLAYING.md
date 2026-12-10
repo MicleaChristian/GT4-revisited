@@ -266,6 +266,18 @@ why one is not in the game, and what of its file this game does otherwise.
 The events count for nothing of the game's own: the completion and the halls' locks are worked out without them. Their
 results and prize cars given are saved with the game, in a file beside the save (`<save>.modevents`).
 
+**The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
+`mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
+`pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
+one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
+race's room for opponents (at most five). An event's page has its title, description, banner and ticket (any PNG,
+cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine and a list of
+the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
+its races. A race's page has its course, laps, the drivers' skill, its own opponents or the event's, how many race you,
+the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
+made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
+**Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 
 **PCSX2 texture packs** can be added in Settings > Mods. **Choose folder** registers the folder containing
@@ -650,6 +662,7 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   what the menus do (`calls`: each script call too).
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
+- `--screen eventcreator` opens the Event creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
   the top of `src/gt4r/app/screen_quick_race.cpp`).

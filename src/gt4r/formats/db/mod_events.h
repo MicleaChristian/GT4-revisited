@@ -14,6 +14,7 @@
 // label that opponent of the disc, `tune:<name>` the car with the parts the [tune:<name>] section names (a DEFAULT_PARTS set
 // of its own); without any, the base race's pool. The menus list the series on a league page (menu/mod_event_lists.cpp).
 
+#include "game/data/mod_event_def.h"
 #include "gt4r/formats/db/specdb.h"
 
 #include <map>
@@ -80,5 +81,34 @@ private:
     std::map<u32, Bytes> pools_;
     std::map<std::string, ModRaceRules> rules_;
 };
+
+// What the Event creator (app/screen_event_creator.cpp) writes and offers.
+
+// The `league` a hall is written as: "r/beginner/beginner", "professional", "extreme".
+const char* mod_event_league(ModEventHall h);
+// A file name made from a title: lower-case letters, digits and '_', at most 32 ("event" for none).
+std::string mod_event_id(const std::string& title);
+
+// The tune shops' parts a tune may name, by category in the shops' order: each item ("nat_2", "tir_r3") and its stage's name.
+struct ModTuneCategory {
+    std::string name;                                       // "NA tuning"
+    std::vector<std::pair<std::string, std::string>> items; // item, stage ("Stage 2", "Racing R3")
+};
+const std::vector<ModTuneCategory>& mod_tune_categories();
+// Whether car `car` (a GENERIC_CAR label) has the part the item names (its CARS file lists it; tires front and rear).
+bool mod_tune_item_fits(SpecDb& db, const std::string& car, const std::string& item);
+
+// A PNG scaled to cover w x h (cropped to its shape, centered) and written as a PNG; nullopt when it is not a PNG read here.
+std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* error = nullptr);
+constexpr int kModEventPictureW = 640, kModEventPictureH = 285; // the banner, as the event's page shows it
+constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, as the hall's page shows it
+
+// The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
+// (<id>/pictures/<id>.png, <id>_icon.png) when given.
+Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+                    const std::optional<Bytes>& icon);
+
+// The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
+std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
 
 } // namespace gt4r::db

@@ -3,7 +3,10 @@
 #include "gt4r/formats/db/mod_cars.h"
 
 #include "base/file.h"
+#include "formats/png_reader.h"
+#include "formats/png_writer.h"
 #include "game/data/mod_events.h"
+#include "vfs/mod_archive.h"
 
 #include <algorithm>
 #include <array>
@@ -57,6 +60,21 @@ constexpr TunePart kTuneParts[] = {
     {"tir_n2", 25, 1}, {"tir_n3", 25, 2}, {"tir_s1", 25, 3}, {"tir_s2", 25, 4}, {"tir_s3", 25, 5}, {"tir_r1", 25, 6},
     {"tir_r2", 25, 7}, {"tir_r3", 25, 8}, {"tir_r4", 25, 9}, {"tir_r5", 25, 10}, {"tir_snow", 25, 12},
 };
+const TunePart* tune_part(const std::string& item) {
+    for (const TunePart& k : kTuneParts)
+        if (item == k.item) return &k;
+    return nullptr;
+}
+// The part of `type` and `category` a car's CARS file lists (u64 count, then {u64 code = type << 32 | row, u8 category} each).
+std::optional<u32> fitting_part(const std::optional<Bytes>& fits, int type, int category) {
+    if (!fits || fits->size() < 8) return std::nullopt;
+    const u32 n = get32(*fits, 0);
+    for (size_t i = 0; i < n && 8 + (i + 1) * 16 <= fits->size(); ++i) {
+        const size_t o = 8 + i * 16;
+        if (int(get32(*fits, o + 4)) == type && (*fits)[o + 8] == category) return get32(*fits, o);
+    }
+    return std::nullopt;
+}
 constexpr u32 kDefaultPartsTable = 0x24;
 constexpr size_t kMaxPool = 32;
 
@@ -227,19 +245,9 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             }
             Bytes row(set_row.begin(), set_row.end());
             const std::optional<Bytes> fits = db.car_file(*car);
-            auto fitting = [&](int type, int category) -> std::optional<u32> {
-                if (!fits || fits->size() < 8) return std::nullopt;
-                const u32 n = get32(*fits, 0);
-                for (size_t i = 0; i < n && 8 + (i + 1) * 16 <= fits->size(); ++i) {
-                    const size_t o = 8 + i * 16;
-                    if (int(get32(*fits, o + 4)) == type && (*fits)[o + 8] == category) return get32(*fits, o);
-                }
-                return std::nullopt;
-            };
+            auto fitting = [&](int type, int category) { return fitting_part(fits, type, category); };
             for (const std::string& item : t.parts) {
-                const TunePart* p = nullptr;
-                for (const TunePart& k : kTuneParts)
-                    if (item == k.item) p = &k;
+                const TunePart* p = tune_part(item);
                 if (!p) {
                     st.warnings.push_back("tune:" + t.name + ": this game has no part " + item);
                     continue;
@@ -469,6 +477,152 @@ std::optional<ModPicture> ModEvents::picture(std::string_view path) const {
         if (!s.icon.empty() && path == "image/gtmode/event/ticket/" + s.series + ".png") return ModPicture{"", s.icon};
     }
     return std::nullopt;
+}
+
+const char* mod_event_league(ModEventHall h) {
+    return h == ModEventHall::Professional ? "professional" : h == ModEventHall::Extreme ? "extreme" : "r/beginner/beginner";
+}
+
+std::string mod_event_id(const std::string& title) {
+    std::string id;
+    for (char c : title) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x80 && std::isalnum(u)) id += char(std::tolower(u));
+        else if (!id.empty() && id.back() != '_') id += '_';
+    }
+    while (!id.empty() && id.back() == '_') id.pop_back();
+    if (id.size() > 32) id.resize(32);
+    while (!id.empty() && id.back() == '_') id.pop_back();
+    return id.empty() ? "event" : id;
+}
+
+const std::vector<ModTuneCategory>& mod_tune_categories() {
+    static const std::vector<ModTuneCategory> cats = [] {
+        // The shops' categories (a part type each; the tires' front and rear as one), in the order the reader's table has them.
+        static const std::pair<int, const char*> kNames[] = {
+            {1, "Brakes"}, {2, "Brake controller"}, {3, "Suspension"}, {4, "ASM"}, {5, "Traction control"},
+            {8, "Weight reduction"}, {11, "Transmission"}, {13, "NA tuning"}, {14, "Turbo kit"}, {15, "Port polishing"},
+            {16, "Engine balancing"}, {17, "Displacement"}, {18, "Computer"}, {19, "Intercooler"}, {20, "Muffler"},
+            {21, "Clutch"}, {22, "Flywheel"}, {23, "Propeller shaft"}, {24, "Limited slip"}, {25, "Tires"}};
+        static const char* const kTires[] = {"Comfort N1", "Comfort N2", "Comfort N3", "Sports S1", "Sports S2", "Sports S3",
+                                             "Racing R1", "Racing R2", "Racing R3", "Racing R4", "Racing R5", "Dirt", "Snow"};
+        static const std::pair<const char*, const char*> kStages[] = {
+            {"on", "Fitted"}, {"racing", "Racing"}, {"sports", "Sports"}, {"semi_racing", "Semi-racing"}, {"close", "Close"},
+            {"super_close", "Super close"}, {"variable", "Full custom"}, {"racing_big", "Racing"}, {"high", "Single"},
+            {"twin", "Twin"}, {"triple", "Triple"}, {"light", "Lightweight"}, {"cr_mo", "Cr-Mo"}, {"light_cr_mo", "Lightweight Cr-Mo"},
+            {"1", "1-way"}, {"15", "1.5-way"}, {"2", "2-way"}};
+        std::vector<ModTuneCategory> out;
+        for (const auto& [type, name] : kNames) {
+            ModTuneCategory c{name, {}};
+            for (const TunePart& p : kTuneParts) {
+                if (p.type != type) continue;
+                const std::string item = p.item, rest = item.substr(item.find('_') + 1);
+                std::string stage;
+                if (type == 25) {
+                    if (rest.size() != 2 && rest != "snow" && rest != "dirt") continue; // (GT3 Revisited's grade names: read, not offered)
+                    stage = kTires[p.category];
+                } else if (type == 8 || type == 13 || type == 14) {
+                    stage = "Stage " + rest;
+                } else {
+                    for (const auto& [k, v] : kStages)
+                        if (rest == k) stage = v;
+                    if (type == 24 && rest != "variable") stage = rest == "15" ? "1.5-way" : rest + "-way";
+                }
+                c.items.emplace_back(item, stage.empty() ? rest : stage);
+            }
+            if (type == 25) // (the grades in order: Comfort N1 .. Racing R5, dirt, snow)
+                std::stable_sort(c.items.begin(), c.items.end(), [](const auto& a, const auto& b) {
+                    const auto at = [](const std::string& s) { return size_t(std::find(std::begin(kTires), std::end(kTires), s) - std::begin(kTires)); };
+                    return at(a.second) < at(b.second);
+                });
+            out.push_back(std::move(c));
+        }
+        return out;
+    }();
+    return cats;
+}
+
+bool mod_tune_item_fits(SpecDb& db, const std::string& car, const std::string& item) {
+    const TunePart* p = tune_part(item);
+    const Labels* cars = db.labels("GENERIC_CAR");
+    const std::optional<u32> id = cars ? cars->id(car) : std::nullopt;
+    if (!p || !id) return false;
+    const std::optional<Bytes> fits = db.car_file(*id);
+    for (int type = p->type; type <= (p->type == 25 ? 26 : p->type); ++type)
+        if (!fitting_part(fits, type, p->category)) return false;
+    return true;
+}
+
+std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* error) {
+    gt3r::PngImage src;
+    try {
+        src = gt3r::decode_png(png, 8192);
+    } catch (const std::exception& e) {
+        if (error) *error = e.what();
+        return std::nullopt;
+    }
+    if (src.width < 16 || src.height < 16) {
+        if (error) *error = "too small";
+        return std::nullopt;
+    }
+    std::vector<u32> out(size_t(w) * size_t(h));
+    const double sa = double(src.width) / double(src.height), da = double(w) / double(h);
+    double cw = src.width, ch = src.height;
+    if (sa > da) cw = ch * da;
+    else ch = cw / da;
+    const double x0 = (src.width - cw) * 0.5, y0 = (src.height - ch) * 0.5, sx = cw / w, sy = ch / h;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) { // (box filtered)
+            const int ax = int(x0 + x * sx), bx = std::max(ax + 1, int(x0 + (x + 1) * sx));
+            const int ay = int(y0 + y * sy), by = std::max(ay + 1, int(y0 + (y + 1) * sy));
+            u32 sum[4] = {0, 0, 0, 0}, n = 0;
+            for (int yy = ay; yy < by && yy < int(src.height); ++yy)
+                for (int xx = ax; xx < bx && xx < int(src.width); ++xx) {
+                    const u32 px = src.rgba[size_t(yy) * src.width + size_t(xx)];
+                    for (int c = 0; c < 4; ++c) sum[c] += (px >> (8 * c)) & 0xFF;
+                    ++n;
+                }
+            u32 px = 0;
+            for (int c = 0; c < 4; ++c) px |= (n ? sum[c] / n : 0) << (8 * c);
+            out[size_t(y) * size_t(w) + size_t(x)] = px;
+        }
+    return gt3r::encode_png(u32(w), u32(h), out);
+}
+
+Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+                    const std::optional<Bytes>& icon) {
+    std::vector<std::pair<std::string, Bytes>> files;
+    const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
+    def.id = id;
+    def.picture = picture ? "pictures/" + id + ".png" : std::string();
+    def.icon = icon ? "pictures/" + id + "_icon.png" : std::string();
+    if (picture) files.emplace_back(id + "/" + def.picture, *picture);
+    if (icon) files.emplace_back(id + "/" + def.icon, *icon);
+    std::string mod = "[mod]\nname = " + (def.title.empty() ? id : def.title) + "\n";
+    if (!def.description.empty()) mod += "description = " + def.description + "\n";
+    files.emplace_back(id + "/mod.ini", text(mod));
+    files.emplace_back(id + "/events/" + id + ".ini", text(gt3r::data::format_mod_event(def)));
+    return gt3r::write_zip(files);
+}
+
+std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
+    std::vector<gt3r::data::ModEventDef> out;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/events")) {
+        const std::string& name = e.name;
+        if (e.dir || name.size() < 5) continue;
+        std::string ext = name.substr(name.size() - 4);
+        for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (ext != ".ini") continue;
+        const std::optional<Bytes> b = gt3r::read_host_file(dir + "/events/" + name);
+        if (!b) continue;
+        std::string error;
+        std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(
+            std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
+        if (def) out.push_back(std::move(*def));
+        else if (failed) failed->push_back(name + ": " + error);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.title < b.title; });
+    return out;
 }
 
 } // namespace gt4r::db
