@@ -217,6 +217,15 @@ TEST(disc_gt_mode_loop_championship) {
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
     menu::GameState& g = f.rt->game();
+    // Fresh championship start resolves race 1's course even when a stale course was left in the request.
+    if (const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt)) {
+        const ByteSpan race1 = n->db().row("RACE", "jp_mazda_roadster_0501");
+        const std::string race1_course = race1.size() >= 8 ? n->db().label(u64(race1[0] | race1[1] << 8 | race1[2] << 16 | u32(race1[3]) << 24) | u64(34) << 32) : std::string();
+        menu::RaceRequest fresh;
+        fresh.sequence = "championship", fresh.race = "jp_mazda_roadster_0500", fresh.course = "mini";
+        menu::complete_race_request(*f.rt, fresh);
+        CHECK(!race1_course.empty() && fresh.course == race1_course);
+    }
     menu::RaceRequest request = g.race;
     request.sequence = "championship", request.race = "jp_mazda_roadster_0500", request.car = g.garage[0].car, request.garage_slot = 0;
     g.next_sequence = "championship", g.sequence_asked = true;
@@ -474,8 +483,14 @@ TEST(disc_gt_mode_loop_championship_left) {
     // It goes on with race 2: race 2's course, and the field that raced race 1 (its entrants, kept in the save).
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
     const ByteSpan race2 = n ? n->db().row("RACE", "jp_mazda_roadster_0502") : ByteSpan();
-    CHECK(again && race2.size() >= 8 && again->course == n->db().label(u64(race2[0] | race2[1] << 8 | race2[2] << 16 | u32(race2[3]) << 24) | u64(34) << 32));
+    const std::string race2_course = race2.size() >= 8 ? n->db().label(u64(race2[0] | race2[1] << 8 | race2[2] << 16 | u32(race2[3]) << 24) | u64(34) << 32) : std::string();
+    CHECK(again && !race2_course.empty() && again->course == race2_course);
+    // Even if a prior mode left a stale course in the request, a championship always resolves its current session's course.
     if (again) {
+        menu::RaceRequest stale = *again;
+        stale.course = "tsukuba";
+        menu::complete_race_request(*f.rt, stale);
+        CHECK(stale.course == race2_course);
         menu::RaceRequest field = *again;
         CHECK(menu::resumed_championship_field(*f.rt, field) && field.overwrite_enemy_num == 5 && field.entries.size() == 6);
         for (size_t k = 1; k < field.entries.size() && k < g.series.entrants.size(); ++k)

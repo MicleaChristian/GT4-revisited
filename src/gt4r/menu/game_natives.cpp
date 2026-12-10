@@ -1514,17 +1514,22 @@ void complete_race_request(Runtime& rt, RaceRequest& r) {
             break;
         }
     std::string session_race = race;
-    if (r.sequence == "championship" && s.suspended && s.series.label == race && s.series.races_run > 0 && race.size() >= 2) {
-        char sub[8];
-        std::snprintf(sub, sizeof sub, "%02d", std::clamp(s.series.races_run + 1, 1, 99));
-        session_race = race.substr(0, race.size() - 2) + sub;
+    if (r.sequence == "championship" && race.size() >= 2) {
+        if (s.suspended && s.series.label == race && s.series.races_run > 0) {
+            char sub[8];
+            std::snprintf(sub, sizeof sub, "%02d", std::clamp(s.series.races_run + 1, 1, 99));
+            session_race = race.substr(0, race.size() - 2) + sub;
+        } else if (race.compare(race.size() - 2, 2, "00") == 0) {
+            const std::string first = race.substr(0, race.size() - 2) + "01";
+            if (d.code(kRaceTable, first) != kNoCode) session_race = first;
+        }
     }
     const ByteSpan row = session_race.empty() ? ByteSpan{} : d.row("RACE", session_race);
     const bool test = r.sequence.find("license") != std::string::npos || r.sequence.find("mission") != std::string::npos;
     // The course the scripts set (Arcade's, the free run's, practice's, photo drive's, and an event's when they set one:
-    // 0x447C78, 0x4471E0); a license test's, a mission's and the machine test's is always their event's (0x1151F0, 0x11D0F8,
-    // 0x11BEC0, 0x115F58), whatever another mode left.
-    if ((r.course.empty() || test || r.sequence == "machinetest") && row.size() >= 8)
+    // 0x447C78, 0x4471E0); a license test's, a mission's, the machine test's and a championship's is always their event's
+    // (0x1151F0, 0x11D0F8, 0x11BEC0, 0x115F58, 0x1197B8, 0x119AE8), whatever another mode left.
+    if ((r.course.empty() || test || r.sequence == "machinetest" || r.sequence == "championship") && row.size() >= 8)
         r.course = d.label(u64(r32(row, 0)) | u64(r32(row, 4)) << 32);
     // Prologue's arcade races are their events': the grid (RACE +0x3E, 1 on "gt4p_dirt", the run
     // without opponents) and the laps (+0x43, 2), which its scripts do not set.
