@@ -18,6 +18,7 @@
 #include "gt4r/base/types.h"
 #include "render/math3d.h"
 #include "render/view3d.h"
+#include "scene/model.h"
 
 #include <array>
 #include <memory>
@@ -58,6 +59,9 @@ struct StreakQuad {
 // `height`: the lamp's own y.
 std::optional<StreakQuad> streak_quad(const StreakParams& p, const StreakLamp& lamp, const gt3r::render::Vec3& eye_pos,
                                       const gt3r::render::Vec3& eye_up, const gt3r::render::Vec3& eye_into);
+
+// Slot 40's picture (a Tex1) as the streaks' texture, opaque and clamped. None when it is missing or does not decode.
+std::optional<gt3r::scene::Texture> streak_texture(ByteSpan picture);
 
 class ReflectionStreaks {
 public:

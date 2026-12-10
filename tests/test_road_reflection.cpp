@@ -45,7 +45,9 @@ TEST(road_reflection_color) {
     CHECK((race::road_reflection_color(env) == std::array<u8, 3>{255, 0, 109}));
 }
 
-// The Gran Turismo 4 discs' courses: dry Tsukuba's composite is 64 64 64 with no blur (the dump's); the colors and blur counts counted.
+// The Gran Turismo 4 discs' courses: dry Tsukuba's composite is 64 64 64 with no blur (the dump's); the colors and blur counts
+// counted. The 13 courses with the lamp streaks (Env0 +0x10 bit 17) each hold slot 40's 32 x 64 picture; wet Tsukuba's settings
+// are 1 1 1 x 1.0, 0.3 / 0.25, 0, 0.06.
 TEST(road_reflection_courses_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     size_t courses = 0;
@@ -53,6 +55,7 @@ TEST(road_reflection_courses_disc) {
         if (disc->info().game != Game::GT4) continue; // (Prologue's pass is the engine's: its Env0 holds other values there)
         std::map<std::array<u8, 3>, int> colors;
         std::map<int, int> blurs;
+        int streaks = 0;
         for (const std::string& name : disc->volume().list_dir("crs/")) {
             if (name.find('.') != std::string::npos || name.back() == '/') continue;
             const gt3r::Volume::Entry* e = disc->volume().find("crs/" + name);
@@ -69,8 +72,23 @@ TEST(road_reflection_courses_disc) {
                 CHECK(rd32(env, 0xC2C) == 0);
                 CHECK(race::road_reflection_extent(int(rd32(env, 0xC24)), 0) == 64.5f);
             }
+            if (const std::optional<race::StreakParams> p = race::streak_params(env)) {
+                ++streaks;
+                const std::optional<gt3r::scene::Texture> t = race::streak_texture(file.section(data, course::kSlotReflectionStreak));
+                if (!t || t->width != 32 || t->height != 64) {
+                    std::printf("  %s: no 32 x 64 streak picture in slot 40\n", name.c_str());
+                    CHECK(false);
+                }
+                if (name == "tsukuba_wet") {
+                    CHECK(p->rgb[0] == 128.0f && p->rgb[1] == 128.0f && p->rgb[2] == 128.0f);
+                    CHECK(std::fabs(p->wide - 0.3f) < 1e-5f && std::fabs(p->narrow - 0.25f) < 1e-5f);
+                    CHECK(p->start == 0.0f && std::fabs(p->end - 0.06f) < 1e-5f);
+                }
+            }
             ++courses;
         }
+        std::printf("lamp streak courses: %d\n", streaks);
+        CHECK(streaks == 13);
         std::printf("road reflection colors:");
         for (const auto& [c, n] : colors) std::printf(" %d %d %d x%d;", c[0], c[1], c[2], n);
         std::printf(" blur passes:");

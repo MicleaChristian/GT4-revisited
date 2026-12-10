@@ -27,11 +27,9 @@ float rdf(ByteSpan d, size_t o) {
     return f;
 }
 
-// GS color (0x80 = 1.0 under MODULATE) to ours (255 = 1.0), alpha 1 (the blend, ALPHA 0x68, has none).
-u32 vertex_color(u32 gs) {
-    auto ch = [&](int i) { return std::min<u32>(255, ((gs >> (8 * i)) & 0xFF) * 2); };
-    return ch(0) | ch(1) << 8 | ch(2) << 16 | 0xFF000000u;
-}
+// The GS color as it is (0x80 = 1.0 under MODULATE, up to 255/128: scene::kVertexColor2x), alpha 1 (the blend, ALPHA
+// 0x68, has none).
+u32 vertex_color(u32 gs) { return (gs & 0xFFFFFFu) | 0xFF000000u; }
 
 // A matrix's 3 x 3 part on a direction.
 Vec3 turn(const render::Mat4& m, const Vec3& d) {
@@ -72,16 +70,8 @@ std::optional<StreakQuad> streak_quad(const StreakParams& p, const StreakLamp& l
     return q;
 }
 
-ReflectionStreaks::ReflectionStreaks() = default;
-ReflectionStreaks::~ReflectionStreaks() = default;
-
-bool ReflectionStreaks::load(render::GpuContext& ctx, ByteSpan env0, ByteSpan picture) {
-    tex_.reset(), quads_.reset();
-    const std::optional<StreakParams> p = streak_params(env0);
-    if (!p || picture.empty() || !gt3r::Tex1::is_tex1(picture)) return false;
-    params_ = *p;
-    scene::Model m;
-    m.name = "reflection streaks";
+std::optional<scene::Texture> streak_texture(ByteSpan picture) {
+    if (picture.empty() || !gt3r::Tex1::is_tex1(picture)) return std::nullopt;
     try {
         gt3r::Tex1 t = gt3r::Tex1::parse(picture);
         gt3r::GsMemory gs;
@@ -95,11 +85,29 @@ bool ReflectionStreaks::load(render::GpuContext& ctx, ByteSpan env0, ByteSpan pi
         for (u32& c : st.rgba) c |= 0xFF000000u; // (the blend has no alpha)
         st.clamp_u = st.clamp_v = true;
         st.no_mips = true;
-        m.textures.push_back(std::move(st));
+        return st;
     } catch (const std::exception& e) {
         LOG_WARN("Reflection streaks: slot 40: %s", e.what());
+        return std::nullopt;
+    }
+}
+
+ReflectionStreaks::ReflectionStreaks() = default;
+ReflectionStreaks::~ReflectionStreaks() = default;
+
+bool ReflectionStreaks::load(render::GpuContext& ctx, ByteSpan env0, ByteSpan picture) {
+    tex_.reset(), quads_.reset();
+    const std::optional<StreakParams> p = streak_params(env0);
+    if (!p) return false;
+    std::optional<scene::Texture> st = streak_texture(picture);
+    if (!st) {
+        LOG_WARN("Reflection streaks: the course sets Env0 +0x10 bit 17 but slot 40 holds no Tex1 picture; none drawn");
         return false;
     }
+    params_ = *p;
+    scene::Model m;
+    m.name = "reflection streaks";
+    m.textures.push_back(std::move(*st));
     tex_ = std::make_unique<render::GpuModel>(ctx, m);
     quads_ = std::make_unique<render::GpuModel>(ctx, *tex_);
     return true;
@@ -139,7 +147,7 @@ void ReflectionStreaks::add_items(std::vector<render::DrawItem>& items, const re
     scene::Primitive pr;
     pr.index_count = u32(mesh.indices.size());
     pr.texture = 0;
-    pr.flags = scene::kAdditive | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided;
+    pr.flags = scene::kAdditive | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided | scene::kVertexColor2x;
     mesh.primitives.push_back(pr);
     meshes_.assign(1, std::move(mesh));
     if (!quads_->update_geometry(meshes_)) return;

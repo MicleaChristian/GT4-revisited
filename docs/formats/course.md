@@ -349,7 +349,9 @@ panels (an engine change, not made).
 Code: `CourseScene::reflection_course` hands slots 9, 10, 13 and 14 to the shared engine's pass
 (`engine/gt3r/src/race/wet_road.*`) as a course file of its layout; slot 50's sky is drawn into
 the buffer first. `race::RoadReflection` (`src/gt4r/race/road_reflection.*`) runs that pass
-without its blur and does GT4's blur passes and composite (below), with the cars' lamp streaks (`race::ReflectionStreaks`, `src/gt4r/race/reflection_streaks.*`) drawn into its buffer after the mirrored cars. The engine lays the alpha clear and the composite
+without its blur and does GT4's blur passes and composite (below), with the cars' lamp streaks
+(`race::ReflectionStreaks`, `src/gt4r/race/reflection_streaks.*`) drawn into its buffer after the
+mirrored cars. The engine lays the alpha clear and the composite
 on quads just past 0.1 m from the camera (Gran Turismo 3's near plane); Gran Turismo 4's cameras other than a car's own move
 their near plane out with the lens (`race::lens_near`: the replay cameras, the start and scenic shots, the scene behind the
 menus), so `RoadReflection::add_frame_items` scales those quads about the camera past the view's own near plane.
