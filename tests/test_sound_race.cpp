@@ -1178,3 +1178,38 @@ TEST(sound_race_music_by_kind) {
     sound.count(180), sound.count(120), sound.count(60);
     CHECK(sound.report().beeps >= 3); // (a retry counts again)
 }
+
+TEST(sound_race_bspec_chime) {
+    audio::BspecOrderChime chime;
+    const std::vector<size_t> initial = {0, 1, 2, 3};
+    const std::vector<size_t> swapped = {1, 0, 2, 3};
+    const std::vector<size_t> swapped2 = {1, 2, 0, 3};
+    // First observation records the grid without chiming.
+    CHECK(!chime.step(initial, 0));
+    // Before 1,000 ms (0x3E8), an order change updates the stored order without chiming.
+    CHECK(!chime.step(swapped, 500));
+    // Staying in that order past 1,000 ms does not chime retroactively.
+    CHECK(!chime.step(swapped, 1200));
+    // A position change at or after 1,000 ms chimes once.
+    CHECK(chime.step(swapped2, 1250));
+    CHECK(!chime.step(swapped2, 1300));
+    // Resetting (leaving B-spec or restarting) suppresses a spurious chime on the next observation.
+    chime.reset();
+    CHECK(!chime.step(initial, 5000));
+    CHECK(chime.step(swapped, 5100));
+}
+
+TEST(sound_race_bspec_effects_on_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (d->info().game == Game::GT4 && d->volume().find("sound/gt4count.ins")) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Vfs vfs(&disc->volume());
+    for (const char* name : {"chime", "ok", "cursor", "disable"}) {
+        audio::OfflineSound s;
+        audio::MenuSound menu(vfs, s.driver());
+        CHECK(menu.play(name));
+        s.advance_seconds(0.5);
+        CHECK(audio::measure(s.pcm).peak > 500);
+    }
+}
