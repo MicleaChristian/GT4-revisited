@@ -884,8 +884,8 @@ private:
     // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
     // the page, else over the page's bottom left corner (menu::app_button_top_over_page); moved up clear of the on-screen
     // controls.
-    // `whole`: outside the game area, drawn across the whole window.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole) const {
+    // `whole`: outside the game area, drawn across the whole window; `raised`: moved up clear of the on-screen controls.
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& raised) const {
         constexpr float kMinBar = 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
@@ -907,6 +907,7 @@ private:
         else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
         else b = {x + 6, std::round(menu::app_button_top_over_page(page_id().first, page_id().second) * kH / 480), 74, 22};
         const gt3r::TouchRect r = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h});
+        raised = r.y < b.y - 0.5f;
         b = {r.x, r.y, r.w, r.h};
         whole = b.x < 0 || b.y < 0 || b.right() > ui.width() || b.bottom() > kH;
         return b;
@@ -933,13 +934,14 @@ private:
         // Prologue's board while the focus is in its ring of signs: Select is the board's (to the status), and the button is
         // not shown; it is back with the focus out of the ring.
         if (!select_is_ours()) return void(button_shown_ = false);
-        bool whole = false;
-        const gt3r::UiRect b = menu_button_ = slide_menu_button(menu_button_rect(*app_, ui, x, whole));
+        bool whole = false, raised = false;
+        const gt3r::UiRect b = menu_button_ = slide_menu_button(menu_button_rect(*app_, ui, x, whole, raised));
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         fade_menu_button(hover);
-        // With a controller connected, its Select does the same: the button says so while the on-screen controls are off.
-        const bool prompt = !app_->touch_ui() && SDL_HasGamepad() && select_is_ours();
+        // With a controller connected, its Select does the same: the button says so, unless the on-screen controls are shown
+        // and have moved it up.
+        const bool prompt = !raised && SDL_HasGamepad() && select_is_ours();
         // Under it in the bar beside the page; beside it over the page (clear of the copyright line) and in the bar under it.
         const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {

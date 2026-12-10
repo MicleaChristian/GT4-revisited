@@ -35,7 +35,7 @@ language, and the options' Language changes it.
    or click or tap the **GT4R menu** button beside it. The button and Select do the same on Gran Turismo mode's map. Leaving saves the game first, as it saves itself
    (Options, Miscellaneous, Autosave). (On Prologue's board, while a sign has the focus Select is the board's and
    the button is hidden: Triangle first goes back to its menu.) The button is drawn as the game's own (Gran Turismo 4's
-   dialog button, Prologue's option button), lit under the mouse, with *Select* under it while a controller is connected and the on-screen controls are off; it
+   dialog button, Prologue's option button), lit under the mouse, with *Select* under it while a controller is connected and the on-screen controls have not moved it up; it
    slides to a new place as the game's dialogs slide in, and plays the menus' cancel sound. The home screen: *Play* (the game from the start: the opening movie, then
    the title), *Quick race*, *Saved games*, *Settings*, *Controls*, *Mods*, the *Car database*, the *Save editor*, *Discs...* (the disc library: switch to
    another disc, or add one), *Developer tools* (viewers of the disc's cars, courses, menu pages and files, and *Drive*, a
