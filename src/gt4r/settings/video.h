@@ -23,6 +23,9 @@
 //   texture_packs = on       ; off: the game's own textures
 //   car_detail = full        ; original: the game's | high: more than that while the frame rate holds | full: every car's nearest model
 //                            ; (phones and tablets: high)
+//   reflections = high       ; high: the road's and the cars' reflection pictures at the 3D resolution, the cars' to 600 m,
+//                            ; the cars' cube blurred to half the original's softness (race/cube_blur.h)
+//                            ; | original: the game's sizes, the cars' to 200 m
 //   showroom_wheels = on     ; on: cars up close in races get the car menus' rims and tires (phones and tablets: off)
 
 #include "platform/aspect.h"
@@ -56,6 +59,10 @@ struct Video {
     // Race cars' nearest wheels and tires are their showroom models' (race::CarVisual::Options::showroom_car), read as a race
     // loads; off: the race models' (a picture on a disc for the rim).
     bool showroom_wheels = !gt3r::platform::is_mobile();
+    // Reflection quality: the road's reflection picture and the cars' reflection cube at the 3D picture's resolution (their sizes
+    // against the view as the original's against its frame; race::road_reflection_size), or at the game's own sizes. (Taken at
+    // each picture.)
+    bool sharp_reflections = !gt3r::platform::is_mobile(); // (High on computers, Original on phones and tablets)
     CarDetail car_detail = gt3r::render::default_car_detail(gt3r::platform::is_mobile()); // (taken at each picture)
     int msaa = gt3r::platform::default_msaa(gt3r::platform::is_mobile()), anisotropy = 4;
     std::optional<float> render_scale; // none: automatic

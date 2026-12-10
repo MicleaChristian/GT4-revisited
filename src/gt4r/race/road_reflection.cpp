@@ -67,6 +67,29 @@ std::array<u8, 3> road_reflection_color(ByteSpan env0) {
     return c;
 }
 
+ReflectionSize road_reflection_size(std::array<int, 2> size, int blur, std::array<int, 2> pixels, std::array<float, 2> frame) {
+    ReflectionSize r;
+    r.size = size;
+    r.passes = {blur, blur};
+    if (pixels[0] <= 0 || pixels[1] <= 0 || frame[0] <= 0 || frame[1] <= 0) return r;
+    for (size_t a = 0; a < 2; ++a) {
+        if (size[a] <= 0) continue;
+        float s = float(pixels[a]) / frame[a];
+        if (blur > 0) s = std::min(s, std::sqrt(float(ReflectionSize::kMaxPasses) / float(blur)));
+        r.size[a] = std::max(1, int(std::lround(float(size[a]) * s)));
+        r.scale[a] = float(r.size[a]) / float(size[a]);
+        r.passes[a] = std::clamp(int(std::lround(float(blur) * r.scale[a] * r.scale[a])), 0, ReflectionSize::kMaxPasses);
+    }
+    return r;
+}
+
+std::array<float, 2> road_reflection_span(int size, int blur, int at, int passes) {
+    if (size <= 0 || at <= 0) return {0, 1};
+    const float s = float(at) / float(size);
+    const float drift = (float(blur) * s - float(passes)) * 0.5f; // texels of the picture
+    return {drift / float(at), (s * road_reflection_extent(size, blur) + drift) / float(at)};
+}
+
 RoadReflection::RoadReflection() = default;
 RoadReflection::~RoadReflection() = default;
 
@@ -74,7 +97,8 @@ bool RoadReflection::load(render::GpuContext& ctx, const gt3r::Vfs& vfs, ByteSpa
     ctx_ = &ctx;
     gt4_ = gt4;
     blur_ = 0;
-    blur_quad_.reset();
+    at_ = {};
+    for (auto& q : blur_quad_) q.reset();
     for (Composite& c : composites_) c = Composite{};
     if (!gt4) return wet_.load(ctx, vfs, course, env0);
     if (env0.size() < 0xE80) return false;
@@ -85,33 +109,66 @@ bool RoadReflection::load(render::GpuContext& ctx, const gt3r::Vfs& vfs, ByteSpa
     std::memset(env.data() + 0xC2C, 0, 4);
     if (!wet_.load(ctx, vfs, course, env)) return false;
     width_ = wet_.params().width, height_ = wet_.params().height;
-    // A blur pass: the whole other buffer through an NDC quad, texture coordinates (0.5, 0.5) .. (w + 0.5, h + 0.5) texels
-    // (0x3414C8 .. 0x341534): each pixel the GS's filter of its own texel and the next ones right and down.
-    const float du = 0.5f / float(width_), dv = 0.5f / float(height_);
-    blur_quad_ = make_quad(ctx, {render::Vec3{-1, 1, 0}, {1, 1, 0}, {1, -1, 0}, {-1, -1, 0}},
-                           {{{du, dv}, {1 + du, dv}, {1 + du, 1 + dv}, {du, 1 + dv}}}, 0xFFFFFFFFu, kQuadFlags);
+    resize(road_reflection_size({width_, height_}, blur_, {}, {}));
     LOG_INFO("Road reflection: GT4's %d blur pass(es) and composite (0 .. %.1f x %.1f texels, color %d %d %d)", blur_,
              double(road_reflection_extent(width_, blur_)), double(road_reflection_extent(height_, blur_)), color_[0], color_[1], color_[2]);
     return true;
 }
 
+void RoadReflection::resize(const ReflectionSize& at) {
+    at_ = at;
+    // A blur pass: the whole other buffer through an NDC quad, texture coordinates half a texel right and down (0x3414C8 ..
+    // 0x341534: (0.5, 0.5) .. (w + 0.5, h + 0.5) texels), each pixel the GS's filter of its own texel and the next ones; and
+    // the same along one axis, for the extra steps of a larger picture's.
+    const float du = 0.5f / float(at.size[0]), dv = 0.5f / float(at.size[1]);
+    const std::array<float, 2> steps[3] = {{du, dv}, {du, 0}, {0, dv}};
+    for (size_t i = 0; i < 3; ++i) {
+        const float u = steps[i][0], w = steps[i][1];
+        blur_quad_[i] = make_quad(*ctx_, {render::Vec3{-1, 1, 0}, {1, 1, 0}, {1, -1, 0}, {-1, -1, 0}},
+                                  {{{u, w}, {1 + u, w}, {1 + u, 1 + w}, {u, 1 + w}}}, 0xFFFFFFFFu, kQuadFlags);
+    }
+    if (at.size[0] != width_ || at.size[1] != height_)
+        LOG_INFO("Road reflection: %dx%d picture (%dx%d at the original's), %d x %d half-texel blur steps", at.size[0], at.size[1],
+                 width_, height_, at.passes[0], at.passes[1]);
+}
+
 SDL_GPUTexture* RoadReflection::render(render::View3D& v, const render::Mat4& view, const render::Mat4& proj, const render::Vec3& eye,
-                                       const std::vector<render::DrawItem>& items, const render::DrawOptions& main) {
-    SDL_GPUTexture* t = wet_.render(v, view, proj, eye, items, main);
-    if (!t || !blur_quad_) return t;
+                                       const std::vector<render::DrawItem>& items, const render::DrawOptions& main,
+                                       std::array<int, 2> pixels, std::array<float, 2> frame) {
+    if (!gt4_) return wet_.render(v, view, proj, eye, items, main);
+    if (!wet_.active() || !ctx_) return nullptr;
+    // The picture's size for the view's: a new one only past a tenth of the old (the dynamic 3D scale moves in small steps,
+    // and each new size makes new buffers), or back at the original's.
+    const ReflectionSize want = road_reflection_size({width_, height_}, blur_, pixels, frame);
+    auto close = [](int a, int b) { return b > 0 && std::abs(a - b) * 10 <= b; };
+    const bool original = want.size[0] == width_ && want.size[1] == height_;
+    if (want.size != at_.size && (original || !close(want.size[0], at_.size[0]) || !close(want.size[1], at_.size[1]))) resize(want);
+    const int w = at_.size[0], h = at_.size[1];
+    // (The engine's pass, WetRoad::render, at this size: its own is the original's.)
+    SDL_GPUTexture* t = v.render_offscreen(0, w, h, view, proj, eye, items, wet_.buffer_options(main));
+    if (!t) return nullptr;
     render::DrawOptions bo;
     for (float& c : bo.clear) c = 0;
     bo.fog = false;
     bo.frustum_cull = false;
     bo.sort_blended = false;
-    for (int k = 0; k < blur_; ++k) { // (the engine's picture is its slot 0; the passes take 1 and 2 by turns)
-        render::DrawItem it{blur_quad_.get(), {}, 0};
+    int k = 0; // (the picture is slot 0; the passes take 1 and 2 by turns)
+    auto pass = [&](const render::GpuModel* q) {
+        render::DrawItem it{q, {}, 0};
         it.texture = t;
         it.gs_bilinear = true;
-        it.wheel_steps = {float(width_), float(height_), 0, 0};
-        t = v.render_offscreen(1 + (k & 1), width_, height_, {}, {}, {0, 0, 0}, {it}, bo);
-        if (!t) return nullptr;
-    }
+        it.wheel_steps = {float(w), float(h), 0, 0};
+        t = v.render_offscreen(1 + (k++ & 1), w, h, {}, {}, {0, 0, 0}, {it}, bo);
+        return t != nullptr;
+    };
+    // Both axes' steps together as the original's passes, then the axis with more its own.
+    const int both = std::min(at_.passes[0], at_.passes[1]);
+    for (int i = 0; i < both; ++i)
+        if (!pass(blur_quad_[0].get())) return nullptr;
+    for (int i = both; i < at_.passes[0]; ++i)
+        if (!pass(blur_quad_[1].get())) return nullptr;
+    for (int i = both; i < at_.passes[1]; ++i)
+        if (!pass(blur_quad_[2].get())) return nullptr;
     return t;
 }
 
@@ -122,19 +179,23 @@ const render::GpuModel* RoadReflection::composite(const render::Frustum& fr) {
     };
     Composite* c = nullptr;
     for (Composite& k : composites_)
-        if (k.quad && same(k.fr)) c = &k;
+        if (k.quad && same(k.fr) && k.at.size == at_.size && k.at.passes == at_.passes) c = &k;
     if (!c) {
         c = composites_[0].used <= composites_[1].used ? &composites_[0] : &composites_[1];
         c->fr = fr;
+        c->at = at_;
         // The engine's quad: camera space just past the near plane, 1 % beyond the frustum on each side. Its texture
-        // coordinates put (0, 0) and (w + 0.5 - n, h + 0.5 - n) texels at the frustum's edges.
+        // coordinates put (0, 0) and (w + 0.5 - n, h + 0.5 - n) texels at the frustum's edges (road_reflection_span: at the
+        // picture's scale).
         const float d = 0.105f * 1.01f;
         const float l = fr.left * d, r = fr.right * d, b = fr.down * d, t = fr.up * d;
         const std::array<render::Vec3, 4> pos = {render::Vec3{l, t, -0.105f}, {r, t, -0.105f}, {r, b, -0.105f}, {l, b, -0.105f}};
-        const float us = road_reflection_extent(width_, blur_) / float(width_), vs = road_reflection_extent(height_, blur_) / float(height_);
+        const std::array<float, 2> su = road_reflection_span(width_, blur_, at_.size[0], at_.passes[0]);
+        const std::array<float, 2> sv = road_reflection_span(height_, blur_, at_.size[1], at_.passes[1]);
+        auto along = [](const std::array<float, 2>& s, float t) { return s[0] + (s[1] - s[0]) * t; };
         const float w = fr.right - fr.left, h = fr.up - fr.down;
-        const float u0 = (fr.left * 1.01f - fr.left) / w * us, u1 = (fr.right * 1.01f - fr.left) / w * us;
-        const float v0 = (fr.up - fr.up * 1.01f) / h * vs, v1 = (fr.up - fr.down * 1.01f) / h * vs;
+        const float u0 = along(su, (fr.left * 1.01f - fr.left) / w), u1 = along(su, (fr.right * 1.01f - fr.left) / w);
+        const float v0 = along(sv, (fr.up - fr.up * 1.01f) / h), v1 = along(sv, (fr.up - fr.down * 1.01f) / h);
         // (A GS byte g is g / 128; the quad's bytes are over 255, rounded up so that the shader's truncation of
         // texel x color gives the GS's (texel x g) >> 7.)
         auto byte = [](u8 g) { return u32(std::min(255, (int(g) * 255 + 127) / 128)); };
@@ -162,6 +223,7 @@ void RoadReflection::add_frame_items(std::vector<render::DrawItem>& items, const
     render::DrawItem& comp = items.back();
     if (comp.texture != buffer) return;
     if (const render::GpuModel* q = composite(fr)) comp.model = q;
+    comp.wheel_steps = {float(at_.size[0]), float(at_.size[1]), 0, 0}; // (the GS filter's texel size: the picture's)
 }
 
 } // namespace gt4r::race

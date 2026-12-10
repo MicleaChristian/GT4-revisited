@@ -7,6 +7,7 @@
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/race/road_reflection.h"
 
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -28,6 +29,31 @@ TEST(road_reflection_extent) {
     CHECK(race::road_reflection_extent(64, 1) == 63.5f);
     CHECK(race::road_reflection_extent(256, 2) == 254.5f); // wet Tsukuba's 256 x 128 picture, 2 passes
     CHECK(race::road_reflection_extent(128, 2) == 126.5f);
+}
+
+// The picture at a view's resolution: its size to the view's pixels as the original's to 640 x 448, the blur steps
+// blur x scale^2 along each axis (the same spread on screen), and the composite's span drawn back by the extra steps' drift.
+TEST(road_reflection_size) {
+    const float frame[2] = {640.0f, 448.0f};
+    // The original's frame and no size: the original's picture and passes.
+    auto r = race::road_reflection_size({256, 128}, 2, {640, 448}, {frame[0], frame[1]});
+    CHECK(r.size[0] == 256 && r.size[1] == 128 && r.passes[0] == 2 && r.passes[1] == 2);
+    r = race::road_reflection_size({256, 128}, 2, {}, {frame[0], frame[1]});
+    CHECK(r.size[0] == 256 && r.size[1] == 128 && r.passes[0] == 2 && r.passes[1] == 2);
+    // Twice the frame: twice the picture, four times the steps.
+    r = race::road_reflection_size({256, 128}, 2, {1280, 896}, {frame[0], frame[1]});
+    CHECK(r.size[0] == 512 && r.size[1] == 256 && r.passes[0] == 8 && r.passes[1] == 8);
+    // No blur: the size alone (dry Tsukuba's 64 x 64 at 1920 x 1080).
+    r = race::road_reflection_size({64, 64}, 0, {1920, 1080}, {frame[0], frame[1]});
+    CHECK(r.size[0] == 192 && r.size[1] == 154 && r.passes[0] == 0 && r.passes[1] == 0);
+    // Past kMaxPasses the scale is held: 8 passes allow sqrt(24 / 8).
+    r = race::road_reflection_size({128, 128}, 8, {2560, 1792}, {frame[0], frame[1]});
+    CHECK(r.size[0] == 222 && r.passes[0] <= race::ReflectionSize::kMaxPasses);
+    // The span: the original's 0 .. w + 0.5 - n at its own size; at twice the size the same place on the scenery.
+    auto s = race::road_reflection_span(256, 2, 256, 2);
+    CHECK(s[0] == 0.0f && s[1] == 254.5f / 256.0f);
+    s = race::road_reflection_span(256, 2, 512, 8); // drift (2 x 2 - 8) / 2 = -2 texels of 512
+    CHECK(std::fabs(s[0] - -2.0f / 512.0f) < 1e-6f && std::fabs(s[1] - (2.0f * 254.5f - 2.0f) / 512.0f) < 1e-6f);
 }
 
 // The composite's color: each of +0xC10..+0xC18 times the gain +0xC1C, as a GS byte int(min(c x 128 + 0.5, 255)).
