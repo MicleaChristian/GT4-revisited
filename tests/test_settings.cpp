@@ -9,6 +9,7 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "gt4r/app/game_area.h"
+#include "gt4r/app/menu_image_key.h"
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/app/loading_timing.h"
 #include "gt4r/disc/disc.h"
@@ -82,6 +83,17 @@ TEST(settings_mod_squeezed_for_16_9) {
     CHECK_EQ(shape::factor_of(k, 40), k);
     CHECK_EQ(shape::factor_of(k, 200), 1.0f); // (a third of the page or more)
     CHECK_EQ(shape::factor_of(1.0f, 40), 1.0f);
+    // An icon drawn into a high-DPI offscreen target (width >= kPageWidth/3 in target pixels) still widens when its
+    // un-animated page width is small, and a wide panel shrunk during a transition stays un-widened.
+    CHECK_EQ(shape::factor_for(k, 202.5f, 67.5f), k);
+    CHECK_EQ(shape::factor_for(k, 100.0f, 207.75f), 1.0f);
+    // Two pictures with identical pixels/size but different original disc aspect ratios must not share a texture cache entry.
+    gt3r::Tex1::Image img_a, img_b;
+    img_a.width = img_b.width = 256, img_a.height = img_b.height = 96;
+    img_a.rgba.assign(256 * 96, 0xFF808080u), img_b.rgba = img_a.rgba;
+    img_a.original_width = 64, img_a.original_height = 32;
+    img_b.original_width = 128, img_b.original_height = 48;
+    CHECK(image_key(img_a) != image_key(img_b));
     SDL_FRect r{100, 0, 30, 10};
     shape::widen(shape::factor_of(k, r.w), r);
     CHECK(std::fabs(r.x - 95) < 1e-4f && std::fabs(r.w - 40) < 1e-4f);
