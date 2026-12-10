@@ -21,7 +21,9 @@ problems" and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 What is different on the Switch is in [docs/SWITCH.md](docs/SWITCH.md). In short:
 
-- Drawing is OpenGL ES 3 on Mesa (the Switch has no Vulkan driver for homebrew).
+- Drawing is OpenGL ES 3 on Mesa, or deko3d, the Switch's own homebrew graphics library:
+  Settings, Video, *3D renderer* chooses, for the next start (the Switch has no Vulkan driver for
+  homebrew).
 - There are no file windows: files to bring in go in the `imports` folder, files the game writes
   out go to `exports`, and the disc image is found by itself.
 - The defaults favor the frame rate: no anti-aliasing and the original's quality everywhere.
@@ -83,8 +85,9 @@ git clone --recurse-submodules <this repository>
 switch/build.sh
 ```
 
-The result is `build-switch/gt4r.nro`. The script builds devkitPro's Switch port of SDL 3.4 once
-(it is not packaged), puts the Switch's changes on the engine submodule
+The result is `build-switch/gt4r.nro`. The script builds devkitPro's Switch port of SDL 3.4
+(it is not packaged) with this fork's deko3d driver for SDL_GPU (`switch/sdl`), puts the
+Switch's changes on the engine submodule
 (`switch/engine-switch.patch`), then builds the game. [docs/SWITCH.md](docs/SWITCH.md) has the
 details, the options and how to test a build in an emulator.
 
@@ -103,12 +106,13 @@ The other platforms build as upstream describes: [docs/BUILDING.md](docs/BUILDIN
 - **[GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited)** by Matthew Pulsipher and its
   contributors: the whole game. This fork follows its `master` branch.
 - **[GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited)** by the same author and
-  contributors: the engine underneath (the `engine/gt3r` submodule), including the OpenGL ES
-  renderer this port draws with.
+  contributors: the engine underneath (the `engine/gt3r` submodule), including the two
+  renderers this port draws with (SDL_GPU's and the OpenGL ES one).
 - **[GT3 Revisited for Switch](https://github.com/tomplayer07/GT3-revisited-switch)** by
   tomplayer07: the first Switch port of that engine, which showed it could be done and where
   the Switch's C library and file system differ.
-- **[devkitPro](https://devkitpro.org/)**: devkitA64, libnx and the
+- **[devkitPro](https://devkitpro.org/)**: devkitA64, libnx, [deko3d](https://github.com/devkitPro/deko3d)
+  with its shader compiler `uam`, and the
   [Switch port of SDL](https://github.com/devkitPro/SDL/tree/switch-sdl-3.4).
 - **[SDL](https://libsdl.org/)**, **[Mesa](https://mesa3d.org/)** (the nouveau driver),
   libchdr, zlib and Speex: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

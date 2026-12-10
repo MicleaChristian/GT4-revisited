@@ -43,7 +43,7 @@ const char* gpu_value(Gpu g) {
     case Gpu::Gles: return "gles";
     case Gpu::GlesDriver: return "gles_driver";
     case Gpu::Off: return "off";
-    default: return "auto";
+    default: return kSwitchDefaults ? "deko3d" : "auto"; // (the Switch: Automatic is its SDL_GPU driver, deko3d)
     }
 }
 
@@ -79,8 +79,10 @@ Video Video::load(const gt3r::IniDocument& c) {
         v.aspect = t == "16:9" ? gt3r::platform::Aspect::Wide : t == "4:3" ? gt3r::platform::Aspect::Classic : gt3r::platform::Aspect::Fill;
     }
     v.split_side_by_side = gt3r::to_lower(gt3r::trim(c.get(kSection, "split_screen").value_or("stacked"))) == "side_by_side";
-    const std::string gpu = gt3r::to_lower(c.get(kSection, "gpu").value_or("auto"));
+    const std::string gpu = gt3r::to_lower(gt3r::trim(c.get(kSection, "gpu").value_or(kSwitchDefaults ? "gles" : "auto")));
     v.gpu = gpu == "gles" ? Gpu::Gles : gpu == "gles_driver" ? Gpu::GlesDriver : gpu == "off" || gpu == "0" ? Gpu::Off : Gpu::Automatic;
+    // The Switch has two renderers, deko3d and OpenGL ES (docs/SWITCH.md): any word but deko3d is OpenGL ES.
+    if (kSwitchDefaults && v.gpu != Gpu::Off) v.gpu = gpu == "deko3d" ? Gpu::Automatic : Gpu::Gles;
     return v;
 }
 

@@ -315,6 +315,10 @@ private:
         rows_.choice("Showroom wheels in races", {"Off", "On"}, v.showroom_wheels, [set](size_t i) { set([&](auto& n) { n.showroom_wheels = i == 1; }); });
         rows_.choice("Loading pages", {"Quick", "Original"}, !v.quick_loading, [set](size_t i) { set([&](auto& n) { n.quick_loading = i == 0; }); });
 
+#if defined(__SWITCH__)
+        // The Switch's two renderers (docs/SWITCH.md): deko3d is its SDL_GPU driver, so Gpu::Automatic.
+        std::vector<std::pair<std::string, std::string>> gpus{{"0", "deko3d"}, {"1", "OpenGL ES"}};
+#else
         std::vector<std::pair<std::string, std::string>> gpus{{"0", "Automatic"}};
 #if GT3R_GLES
 #ifdef SDL_PLATFORM_WINDOWS
@@ -324,11 +328,9 @@ private:
 #endif
 #endif
         gpus.emplace_back("3", "None: the 2D pages only");
+#endif
         PageRow& gpu = rows_.pick("3D renderer", gpus, std::to_string(int(v.gpu)), [set](const std::string& s) { set([&](auto& n) { n.gpu = settings::Gpu(std::atoi(s.c_str())); }); });
         if (app.renderer_needs_restart()) gpu.tag = "after a restart";
-#if defined(__SWITCH__)
-        rows_.rows.pop_back(); // (one renderer on the Switch: nothing to choose)
-#endif
 #if GT3R_GLES
         if (app.gpu() && app.gpu()->gles()) rows_.info("Graphics driver", gt3r::render::gles::description());
         else

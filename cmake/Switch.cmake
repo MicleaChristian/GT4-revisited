@@ -9,11 +9,12 @@ if(GT4R_SWITCH_STAGE STREQUAL "setup")
   # The command-line tools and the tests are for the computer the game is built on.
   set(GT4R_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
   set(GT4R_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  # SDL's Switch port has no SDL_GPU backend: the engine's OpenGL ES 3.0 renderer on Mesa.
+  # Two renderers (docs/SWITCH.md): the engine's OpenGL ES 3.0 one on Mesa, and SDL_GPU on deko3d, the driver
+  # switch/sdl adds to SDL's Switch port.
   set(GT3R_GLES ON CACHE BOOL "" FORCE)
 
   # The Switch port's own release number, after the game's version (the game shows "0.2.0-nx1.0") and in the Homebrew Menu.
-  set(GT4R_SWITCH_VERSION "1.0" CACHE STRING "The Switch port's release number")
+  set(GT4R_SWITCH_VERSION "1.1" CACHE STRING "The Switch port's release number")
   set(GT4R_VERSION_SUFFIX "-nx${GT4R_SWITCH_VERSION}" CACHE STRING "Suffix for builds that are not releases, e.g. -dev (empty for releases)")
 
   option(GT4R_SWITCH_THROW_TRACE "Switch test builds: log where each C++ exception is thrown from" OFF)
@@ -48,7 +49,16 @@ target_link_options(gt4r PRIVATE -Wl,--wrap=rename -Wl,--wrap=chmod -Wl,--wrap=f
 if(GT4R_SWITCH_THROW_TRACE)
   target_link_options(gt4r PRIVATE -Wl,--wrap=__cxa_throw)
 endif()
-target_link_libraries(gt4r PRIVATE -Wl,--start-group EGL GLESv2 glapi drm_nouveau nx m -Wl,--end-group)
+# The engine's shaders as deko3d modules (switch/compile_shaders.py makes the file).
+target_sources(gt4r PRIVATE ${CMAKE_SOURCE_DIR}/switch/shaders/gt3r_dksh.cpp)
+# (deko3d's checking build, as SDL was built with: switch/build.sh's GT4R_DEKO3D_DEBUG.)
+option(GT4R_SWITCH_DEKO3D_DEBUG "Switch test builds: link deko3d's checking build" OFF)
+if(GT4R_SWITCH_DEKO3D_DEBUG)
+  set(_deko3d deko3dd)
+else()
+  set(_deko3d deko3d)
+endif()
+target_link_libraries(gt4r PRIVATE -Wl,--start-group EGL GLESv2 glapi drm_nouveau ${_deko3d} nx m -Wl,--end-group)
 
 # gt4r.nro, with the title, author and version the Homebrew Menu shows.
 set(GT4R_SWITCH_AUTHOR "GT4 Revisited contributors" CACHE STRING "Author shown in the Homebrew Menu")

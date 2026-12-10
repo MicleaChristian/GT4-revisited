@@ -284,22 +284,29 @@ bool App::init(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // phones and tablets: landscape, either way up
 #if defined(__SWITCH__)
-    // Switch: SDL's video driver makes every window an EGL one, and only with SDL_WINDOW_OPENGL does it load EGL first
-    // ("EGL not initialized" otherwise). The context is the OpenGL ES 3.0 one the renderer asks for.
+    // Switch: two renderers ([video] gpu, docs/SWITCH.md). OpenGL ES draws on an EGL window, which SDL's video driver makes
+    // only with SDL_WINDOW_OPENGL (the context is the OpenGL ES 3.0 one the renderer asks for); deko3d, SDL_GPU's driver
+    // there, on a window without it, because the console's one native window takes either's pictures, not both's.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    const SDL_WindowFlags platform_window_flags = SDL_WINDOW_OPENGL;
+    bool switch_deko3d = video_.gpu == settings::Gpu::Automatic;
+    for (int i = 1; i < argc; ++i)
+        if (std::string(argv[i]) == "--no-gpu") switch_deko3d = false;
+    SDL_WindowFlags platform_window_flags = switch_deko3d ? SDL_WindowFlags(0) : SDL_WINDOW_OPENGL;
 #else
     const SDL_WindowFlags platform_window_flags = 0;
 #endif
-    window_ = SDL_CreateWindow(kAppName, std::clamp(window_w, 320, 8192), std::clamp(window_h, 180, 8192),
-                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | platform_window_flags |
-                                   (mobile             ? SDL_WINDOW_FULLSCREEN
-                                    : run_.windowless  ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE
-                                    : scripted_        ? SDL_WINDOW_NOT_FOCUSABLE
-                                    : video_.fullscreen ? SDL_WINDOW_FULLSCREEN
-                                                        : SDL_WindowFlags(0)));
+    const auto make_window = [&] {
+        return SDL_CreateWindow(kAppName, std::clamp(window_w, 320, 8192), std::clamp(window_h, 180, 8192),
+                                SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | platform_window_flags |
+                                    (mobile             ? SDL_WINDOW_FULLSCREEN
+                                     : run_.windowless  ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE
+                                     : scripted_        ? SDL_WINDOW_NOT_FOCUSABLE
+                                     : video_.fullscreen ? SDL_WINDOW_FULLSCREEN
+                                                         : SDL_WindowFlags(0)));
+    };
+    window_ = make_window();
     if (!window_) {
         LOG_ERROR("Window creation failed: %s", SDL_GetError());
         return false;
@@ -309,7 +316,7 @@ bool App::init(int argc, char** argv) {
     gpu.msaa = video_.msaa, gpu.anisotropy = video_.anisotropy, gpu.vsync = video_.vsync && !run_.windowless;
     gpu.gles = video_.gpu == settings::Gpu::Gles || video_.gpu == settings::Gpu::GlesDriver;
 #if defined(__SWITCH__)
-    gpu.gles = true; // (SDL_GPU has no backend on the Switch)
+    gpu.gles = !switch_deko3d;
 #endif
     // The Vulkan pipelines built in one run, kept for the next (the Android build's SDL, android/fetch-sdl.sh; other builds' SDL
     // ignores it).
@@ -322,6 +329,23 @@ bool App::init(int argc, char** argv) {
     if (use_gpu) xr_start(gpu, argc, argv); // (the device for a headset when there is one: app_xr.cpp)
 #else
     if (use_gpu) gpu_ = gt3r::render::GpuContext::create(window_, gpu);
+#endif
+#if defined(__SWITCH__)
+    // deko3d did not start: OpenGL ES, on a window of its kind.
+    if (use_gpu && switch_deko3d && (!gpu_ || gpu_->gles())) {
+        LOG_WARN("deko3d did not start (%s): drawing with OpenGL ES", SDL_GetError());
+        if (!gpu_) {
+            SDL_DestroyWindow(window_);
+            platform_window_flags = SDL_WINDOW_OPENGL;
+            window_ = make_window();
+            if (!window_) {
+                LOG_ERROR("Window creation failed: %s", SDL_GetError());
+                return false;
+            }
+            gpu.gles = true;
+            gpu_ = gt3r::render::GpuContext::create(window_, gpu);
+        }
+    }
 #endif
     if (gpu_) {
         renderer_ = gpu_->renderer2d();

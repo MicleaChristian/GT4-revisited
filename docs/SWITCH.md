@@ -8,7 +8,7 @@ differently and how it is built and tested.
 
 | | On the Switch |
 | --- | --- |
-| Drawing | The engine's OpenGL ES 3.0 renderer on Mesa's nouveau driver. SDL's Switch port has no SDL_GPU backend, so `[video] gpu` is not read. |
+| Drawing | Two renderers, chosen in Settings or with `[video] gpu` ([The renderers](#the-renderers)): the engine's OpenGL ES 3.0 one on Mesa's nouveau driver (`gles`, the default), or SDL_GPU on deko3d (`deko3d`). |
 | Window | Always the whole screen: 1280x720 handheld, the dock's resolution docked. |
 | Defaults | For the frame rate: no anti-aliasing, dynamic resolution on, and the original's quality everywhere (car detail, reflections, the race models' own wheels); the menus' cars stay at the 3D resolution. Settings changes them. |
 | Data folder | The folder the `.nro` is in (`config.ini`, saves, `gt4r.log`, `mods`, `music`). |
@@ -16,7 +16,7 @@ differently and how it is built and tested.
 | Files to read | Where another platform opens a file window (a memory card image to import, a mod's `.zip`, a camera file), the newest fitting file in the data folder's `imports/` is taken. With none there, the page says where to put it. |
 | Files to write | Go to the data folder's `exports/`. |
 | Folders | A folder cannot be chosen (the save folder, a music folder): they stay in the data folder. Settings shows where each is. |
-| Settings | Rows with nothing to do on the Switch are not there: window or full screen, VSync, the frame rate limit, the 3D renderer, the touch screen's controls, opening a folder or a log, copying the logs, updates, Discord. |
+| Settings | Rows with nothing to do on the Switch are not there: window or full screen, VSync, the frame rate limit, the touch screen's controls, opening a folder or a log, copying the logs, updates, Discord. |
 | Online races | Off: the home screen has no *Online battle*, and Arcade's Multi-LAN Race finds no network adaptor. |
 | Touch screen | No on-screen controls: the Switch is driven with its controllers. |
 | Update check | Off. |
@@ -26,11 +26,53 @@ differently and how it is built and tested.
 Not tried on a console: online races, wheels, 2 Player Battle with two controllers, Prologue,
 discs other than `SCUS-97328` v2.00.
 
+## The renderers
+
+Settings, Video, *3D renderer* has two choices on the Switch, taken at the next start;
+`config.ini` holds the same as `[video] gpu`:
+
+| `gpu =` | Draws with |
+| --- | --- |
+| `gles` (the default, and any other word) | The engine's OpenGL ES 3.0 renderer (`render/gpu_gles.*`), on Mesa's nouveau driver. |
+| `deko3d` | The engine's main renderer, SDL_GPU, on [deko3d](https://github.com/devkitPro/deko3d), devkitPro's graphics library for the Switch's GPU. The 2D pages are SDL's GPU renderer on the same device. |
+
+When deko3d does not start, the game says why in `gt4r.log` and draws with OpenGL ES. Settings'
+*Graphics driver* row names the one in use.
+
+deko3d is not a renderer SDL has: `switch/sdl` adds it to devkitPro's port.
+
+- `switch/sdl/src/gpu/deko3d/SDL_gpu_deko3d.c`: the SDL_GPU driver. Its first comment says how
+  deko3d differs from the APIs SDL_GPU was shaped on and what the driver does about each. Not
+  there: compute, storage textures and buffers, indirect draws (the game uses none).
+- `switch/sdl/sdl-switch.patch`: SDL's own files. A window made without `SDL_WINDOW_OPENGL` has
+  no EGL surface (the console's one native window takes OpenGL ES's pictures or deko3d's, not
+  both, which is why the choice needs a restart); the build has the driver; SDL's GPU 2D renderer
+  takes deko3d's shaders.
+- Shaders: deko3d takes DKSH modules, which devkitPro's `uam` makes from GLSL 4.60.
+  `switch/compile_shaders.py` makes them all, and they are committed, so a build needs no `uam`:
+  SDL's 2D renderer's (`switch/sdl/shaders`, SDL's HLSL written again in GLSL), and the engine's
+  own sources (`switch/shaders/gt3r_dksh.cpp`), with Vulkan GLSL's `set` dropped: a uniform block
+  or sampler is bound by its `binding` within its stage. Run it after a shader changes, the
+  engine's included (a submodule update that touches `engine/gt3r/src/render/shaders`).
+- `switch/dktest`: a test program of the driver alone. It draws into textures, reads them back
+  and compares pixels (a clear, a triangle's place and facing, a texture's rows, a scissor,
+  mipmaps, four samples a pixel resolved, the depth test, a blit, buffers written many times in
+  one command buffer), writes `dktest.log` beside itself with a PASS or FAIL line a check, then
+  shows the pictures through SDL's 2D renderer until **+** is pressed. `switch/dktest/build.sh
+  [build folder]` makes `<build folder>/dktest/dktest.nro` after `switch/build.sh`.
+- `GT4R_DEKO3D_DEBUG=1 switch/build.sh` links deko3d's checking build: a call deko3d refuses is
+  written to the log (`deko3d: ...`) before the program stops, where the plain build stops with
+  Atmosphère's crash report alone. For tests; it is slower.
+
+No emulator was found to check deko3d with: Eden 0.2.1 closes at once on devkitPro's own deko3d
+example, and Ryubing 1.3.3 runs that example but was not made to run the game. What this page
+says of deko3d is checked on a console or not at all.
+
 ## The code
 
 - `cmake/Switch.cmake`: the build's Switch settings and the `.nro`.
 - `switch/engine-switch.patch`: the engine submodule's changes (headers the Switch's C library
-  lacks, no POSIX signals, the handheld defaults). CMake puts it on `engine/gt3r` when it is
+  lacks, no POSIX signals, the handheld defaults, deko3d's shaders for SDL_GPU). CMake puts it on `engine/gt3r` when it is
   not there; the submodule's commit stays the one this repository pins. When the submodule
   moves and the patch no longer applies, the configure step stops and says so.
 - `src/gt4r/app/switch_platform.cpp`: `rename()` that replaces a file (the Switch's does not,
@@ -56,9 +98,10 @@ dkp-pacman -S switch-dev switch-mesa switch-libdrm_nouveau switch-zlib
 switch/build.sh
 ```
 
-`switch/build.sh [build folder]` builds SDL once (devkitPro's `switch-sdl-3.4` branch at a
-pinned commit, into `<build folder>/_sdl`), then the game, and leaves `gt4r.nro` in the build
-folder (`build-switch` by default). Its environment variables are listed at its top.
+`switch/build.sh [build folder]` builds SDL (devkitPro's `switch-sdl-3.4` branch at a pinned
+commit with `switch/sdl` on it, into `<build folder>/_sdl`; again when `switch/sdl` changes),
+then the game, and leaves `gt4r.nro` in the build folder (`build-switch` by default). Its
+environment variables are listed at its top. deko3d comes with libnx (`switch-dev`).
 
 On Windows, devkitPro's toolchain file wants the CMake of its own msys2. If that CMake does not
 start, another one works with a copy of `$DEVKITPRO/cmake` in which the check at the top of

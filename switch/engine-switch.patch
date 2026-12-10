@@ -128,3 +128,60 @@ index d70541a..da5da5a 100644
              if (fe || !seen_files.insert(utf8(real)).second) continue; // the same file again (a second link to it)
              if (out.size() >= limit) { // one song more than the limit
                  info.capped = true;
+diff --git a/src/render/gpu_context.cpp b/src/render/gpu_context.cpp
+index d13190d..f01c8ad 100644
+--- a/src/render/gpu_context.cpp
++++ b/src/render/gpu_context.cpp
+@@ -27,6 +27,11 @@
+ 
+ #define GT3R_HAVE_GPU_RENDERER SDL_VERSION_ATLEAST(3, 4, 0)
+ 
++#if defined(__SWITCH__)
++// The DKSH module (deko3d) of a generated shader, by its name; null when there is none. The application has them.
++extern "C" const unsigned char* gt3r_switch_dksh(const char* name, size_t* size);
++#endif
++
+ namespace gt3r::render {
+ 
+ bool gpu_renderer_supported() { return GT3R_HAVE_GPU_RENDERER; }
+@@ -259,6 +264,21 @@ SDL_GPUShader* GpuContext::create_shader(const ShaderCode& code, bool vertex, Ui
+     SDL_GPUShaderCreateInfo info{};
+     SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device_);
+     SDL_PropertiesID props = 0;
++#if defined(__SWITCH__)
++    if (!gles_ && (formats & SDL_GPU_SHADERFORMAT_PRIVATE)) {
++        // The Switch's SDL_GPU driver, deko3d: a DKSH module, which the application has by the shader's name.
++        size_t size = 0;
++        const unsigned char* module = gt3r_switch_dksh(code.name, &size);
++        if (!module) {
++            LOG_WARN("No deko3d shader %s", code.name);
++            return nullptr;
++        }
++        info.format = SDL_GPU_SHADERFORMAT_PRIVATE;
++        info.code = module;
++        info.code_size = size;
++        info.entrypoint = "main";
++    } else
++#endif
+ #if GT3R_GLES
+     if (formats & SDL_GPU_SHADERFORMAT_PRIVATE) {
+         // OpenGL ES (gpu_gles.h): GLSL ES source, with its block and sampler names.
+diff --git a/src/render/gpu_context.h b/src/render/gpu_context.h
+index ed2ccf7..5ee56f7 100644
+--- a/src/render/gpu_context.h
++++ b/src/render/gpu_context.h
+@@ -127,12 +127,13 @@ struct ShaderCode {
+     const unsigned char* spv;
+     size_t spv_size;
+     const char *msl, *gles, *gles_blocks, *gles_samplers;
++    const char* name; // the header's name ("model_vert"): the Switch's deko3d modules are found by it
+ };
+ #define GT3R_SHADER_CODE(n)                                                                                      \
+     ::gt3r::render::ShaderCode {                                                                                 \
+         ::gt3r::render::shaders::n##_spv, sizeof(::gt3r::render::shaders::n##_spv),                              \
+             ::gt3r::render::shaders::n##_msl, ::gt3r::render::shaders::n##_gles,                                 \
+-            ::gt3r::render::shaders::n##_gles_blocks, ::gt3r::render::shaders::n##_gles_samplers                 \
++            ::gt3r::render::shaders::n##_gles_blocks, ::gt3r::render::shaders::n##_gles_samplers, #n             \
+     }
+ 
+ class GpuContext {

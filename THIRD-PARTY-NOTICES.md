@@ -461,4 +461,5 @@ A Switch build (`gt4r.nro`, docs/SWITCH.md) also links these, from devkitPro's p
 | [libnx](https://github.com/switchbrew/libnx) | ISC | the Switch's system services |
 | [SDL 3.4, devkitPro's Switch port](https://github.com/devkitPro/SDL/tree/switch-sdl-3.4) | zlib | in place of SDL's own release |
 | [Mesa](https://mesa3d.org) 20.1 (nouveau) and libdrm_nouveau | MIT | OpenGL ES |
+| [deko3d](https://github.com/devkitPro/deko3d) 0.5 | zlib | the Switch's GPU, for SDL_GPU (`switch/sdl`) |
 | newlib and libstdc++ (devkitA64) | BSD-style licenses; GPL 3 with the GCC Runtime Library Exception | the C and C++ libraries |

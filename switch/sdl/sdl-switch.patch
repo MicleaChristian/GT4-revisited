@@ -1,0 +1,181 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c73371e30f..84c543288f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3424,6 +3424,19 @@ elseif(NINTENDO_SWITCH)
+     CheckOpenGL()
+ 
+     sdl_compile_options(PRIVATE -DSDL_VIDEO_STATIC_ANGLE)
++
++    # SDL_GPU on deko3d (src/gpu/deko3d). SDL_DEKO3D_DEBUG links deko3d's checking build, which
++    # reports a wrong call through the driver's log instead of handing it to the GPU.
++    if(SDL_GPU)
++      sdl_glob_sources("${SDL3_SOURCE_DIR}/src/gpu/deko3d/*.c")
++      set(SDL_GPU_PRIVATE 1)
++      set(HAVE_SDL_GPU TRUE)
++      if(SDL_DEKO3D_DEBUG)
++        sdl_link_dependency(deko3d LIBS deko3dd)
++      else()
++        sdl_link_dependency(deko3d LIBS deko3d)
++      endif()
++    endif()
+   endif()
+ 
+   if(SDL_AUDIO)
+diff --git a/src/render/gpu/SDL_shaders_gpu.c b/src/render/gpu/SDL_shaders_gpu.c
+index b39387c72a..d952c38a05 100644
+--- a/src/render/gpu/SDL_shaders_gpu.c
++++ b/src/render/gpu/SDL_shaders_gpu.c
+@@ -60,8 +60,19 @@ typedef struct GPU_ShaderModuleSource
+ #define HAVE_METAL_SHADERS 0
+ #endif
+ 
++#if defined(SDL_GPU_PRIVATE) && defined(SDL_PLATFORM_SWITCH)
++// deko3d: DKSH modules (shaders/dksh.h, made from the GLSL beside it).
++#define IF_DEKO3D(...)    __VA_ARGS__
++#define HAVE_DKSH_SHADERS 1
++#include "shaders/dksh.h"
++#else
++#define IF_DEKO3D(...)
++#define HAVE_DKSH_SHADERS 0
++#endif
++
+ typedef struct GPU_ShaderSources
+ {
++    IF_DEKO3D(GPU_ShaderModuleSource dksh;)
+     IF_VULKAN(GPU_ShaderModuleSource spirv;)
+     IF_D3D12(GPU_ShaderModuleSource dxil60;)
+     IF_METAL(GPU_ShaderModuleSource msl;)
+@@ -78,6 +89,9 @@ typedef struct GPU_ShaderSources
+ #define SHADER_METAL(code) \
+     IF_METAL(.msl = { code, sizeof(code), SDL_GPU_SHADERFORMAT_MSL }, )
+ 
++#define SHADER_DKSH(code) \
++    IF_DEKO3D(.dksh = { code, sizeof(code), SDL_GPU_SHADERFORMAT_PRIVATE }, )
++
+ // clang-format off
+ static const GPU_ShaderSources vert_shader_sources[NUM_VERT_SHADERS] = {
+     [VERT_SHADER_LINEPOINT] = {
+@@ -86,6 +100,7 @@ static const GPU_ShaderSources vert_shader_sources[NUM_VERT_SHADERS] = {
+         SHADER_SPIRV(linepoint_vert_spv)
+         SHADER_DXIL60(linepoint_vert_dxil)
+         SHADER_METAL(linepoint_vert_msl)
++        SHADER_DKSH(linepoint_vert_dksh)
+     },
+     [VERT_SHADER_TRI_COLOR] = {
+         .num_samplers = 0,
+@@ -93,6 +108,7 @@ static const GPU_ShaderSources vert_shader_sources[NUM_VERT_SHADERS] = {
+         SHADER_SPIRV(tri_color_vert_spv)
+         SHADER_DXIL60(tri_color_vert_dxil)
+         SHADER_METAL(tri_color_vert_msl)
++        SHADER_DKSH(tri_color_vert_dksh)
+     },
+     [VERT_SHADER_TRI_TEXTURE] = {
+         .num_samplers = 0,
+@@ -100,6 +116,7 @@ static const GPU_ShaderSources vert_shader_sources[NUM_VERT_SHADERS] = {
+         SHADER_SPIRV(tri_texture_vert_spv)
+         SHADER_DXIL60(tri_texture_vert_dxil)
+         SHADER_METAL(tri_texture_vert_msl)
++        SHADER_DKSH(tri_texture_vert_dksh)
+     },
+ };
+ 
+@@ -110,6 +127,7 @@ static const GPU_ShaderSources frag_shader_sources[NUM_FRAG_SHADERS] = {
+         SHADER_SPIRV(color_frag_spv)
+         SHADER_DXIL60(color_frag_dxil)
+         SHADER_METAL(color_frag_msl)
++        SHADER_DKSH(color_frag_dksh)
+     },
+     [FRAG_SHADER_TEXTURE_RGB] = {
+         .num_samplers = 1,
+@@ -117,6 +135,7 @@ static const GPU_ShaderSources frag_shader_sources[NUM_FRAG_SHADERS] = {
+         SHADER_SPIRV(texture_rgb_frag_spv)
+         SHADER_DXIL60(texture_rgb_frag_dxil)
+         SHADER_METAL(texture_rgb_frag_msl)
++        SHADER_DKSH(texture_rgb_frag_dksh)
+     },
+     [FRAG_SHADER_TEXTURE_RGBA] = {
+         .num_samplers = 1,
+@@ -124,6 +143,7 @@ static const GPU_ShaderSources frag_shader_sources[NUM_FRAG_SHADERS] = {
+         SHADER_SPIRV(texture_rgba_frag_spv)
+         SHADER_DXIL60(texture_rgba_frag_dxil)
+         SHADER_METAL(texture_rgba_frag_msl)
++        SHADER_DKSH(texture_rgba_frag_dksh)
+     },
+     [FRAG_SHADER_TEXTURE_ADVANCED] = {
+         .num_samplers = 3,
+@@ -131,6 +151,7 @@ static const GPU_ShaderSources frag_shader_sources[NUM_FRAG_SHADERS] = {
+         SHADER_SPIRV(texture_advanced_frag_spv)
+         SHADER_DXIL60(texture_advanced_frag_dxil)
+         SHADER_METAL(texture_advanced_frag_msl)
++        SHADER_DKSH(texture_advanced_frag_dksh)
+     },
+ };
+ // clang-format on
+@@ -143,6 +164,10 @@ static SDL_GPUShader *CompileShader(const GPU_ShaderSources *sources, SDL_GPUDev
+     if (formats == SDL_GPU_SHADERFORMAT_INVALID) {
+         // SDL_GetGPUShaderFormats already set the error
+         return NULL;
++#if HAVE_DKSH_SHADERS
++    } else if (formats & SDL_GPU_SHADERFORMAT_PRIVATE) {
++        sms = &sources->dksh;
++#endif // HAVE_DKSH_SHADERS
+ #if HAVE_SPIRV_SHADERS
+     } else if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
+         sms = &sources->spirv;
+@@ -251,6 +276,9 @@ void GPU_FillSupportedShaderFormats(SDL_PropertiesID props)
+         custom_shaders = true;
+     }
+     if (!custom_shaders) {
++#if HAVE_DKSH_SHADERS
++        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_PRIVATE_BOOLEAN, true);
++#endif
+         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, HAVE_SPIRV_SHADERS);
+         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, HAVE_DXIL60_SHADERS);
+         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, HAVE_METAL_SHADERS);
+diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvideo.c
+index 87428777bb..e3015b8fe7 100644
+--- a/src/video/switch/SDL_switchvideo.c
++++ b/src/video/switch/SDL_switchvideo.c
+@@ -242,7 +242,9 @@ static bool SWITCH_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+         return SDL_SetError("Switch only supports one window");
+     }
+ 
+-    if (!_this->egl_data) {
++    // A window without SDL_WINDOW_OPENGL has no EGL surface: the SDL_GPU driver (deko3d) makes
++    // its swapchain on the native window, which can have only one of the two.
++    if ((window->flags & SDL_WINDOW_OPENGL) && !_this->egl_data) {
+         return SDL_SetError("EGL not initialized");
+     }
+ 
+@@ -250,17 +252,22 @@ static bool SWITCH_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_
+     if (window_data == NULL) {
+         return SDL_OutOfMemory();
+     }
++    window_data->egl_surface = EGL_NO_SURFACE;
+ 
+-    nWindow = nwindowGetDefault();
++    if (window->flags & SDL_WINDOW_OPENGL) {
++        nWindow = nwindowGetDefault();
+ 
+-    rc = nwindowSetDimensions(nWindow, window->w, window->h);
+-    if (R_FAILED(rc)) {
+-        return SDL_SetError("Could not set NWindow dimensions: 0x%x", rc);
+-    }
++        rc = nwindowSetDimensions(nWindow, window->w, window->h);
++        if (R_FAILED(rc)) {
++            SDL_free(window_data);
++            return SDL_SetError("Could not set NWindow dimensions: 0x%x", rc);
++        }
+ 
+-    window_data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
+-    if (window_data->egl_surface == EGL_NO_SURFACE) {
+-        return SDL_SetError("Could not create GLES window surface");
++        window_data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow);
++        if (window_data->egl_surface == EGL_NO_SURFACE) {
++            SDL_free(window_data);
++            return SDL_SetError("Could not create GLES window surface");
++        }
+     }
+ 
+     /* Setup driver data for this window */

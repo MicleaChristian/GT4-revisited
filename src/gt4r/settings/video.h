@@ -79,7 +79,7 @@ struct Video {
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
     // A two-player race's halves: one above the other, or side by side (a picture narrower than 16:9: above each other all the same).
     bool split_side_by_side = false;
-    Gpu gpu = Gpu::Automatic;
+    Gpu gpu = kSwitchDefaults ? Gpu::Gles : Gpu::Automatic; // (the Switch: OpenGL ES, or deko3d as Automatic)
 
     bool operator==(const Video&) const = default;
     static Video load(const gt3r::IniDocument& config);
