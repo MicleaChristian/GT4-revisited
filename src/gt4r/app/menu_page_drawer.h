@@ -260,14 +260,16 @@ private:
     // A quad of the page, corners clockwise from the top left, through the transforms: a
     // picture's coordinates `uv` (0..1) and a colour at each corner.
     // A mod's picture drawn narrow for a 16:9 TV is drawn wider, at its shape (picture_shape.h).
-    void quad(SDL_Texture* t, const Rect& at, const SDL_FPoint uv[4], const SDL_FColor color[4], SDL_BlendMode blend) {
+    void quad(SDL_Texture* t, const Rect& at, const SDL_FPoint uv[4], const SDL_FColor color[4], SDL_BlendMode blend,
+              float layout_width = -1.0f, bool widen = true) {
         const float xs[4] = {at.x, at.x + at.w, at.x + at.w, at.x}, ys[4] = {at.y, at.y, at.y + at.h, at.y + at.h};
         SDL_Vertex v[4];
         for (int i = 0; i < 4; ++i) v[i].position = to_screen(xs[i], ys[i]), v[i].color = color[i], v[i].tex_coord = uv[i];
         const int index[6] = {0, 1, 2, 0, 2, 3};
         if (t) SDL_SetTextureBlendMode(t, blend);
         else SDL_SetRenderDrawBlendMode(r_, blend);
-        shape::render_geometry(r_, t, v, 4, index, 6);
+        if (widen) shape::render_geometry(r_, t, v, 4, index, 6, layout_width);
+        else SDL_RenderGeometry(r_, t, v, 4, index, 6);
     }
     // A clip of the page (the stack's: each cut by the one before, 0x231A50) on the screen: the program's
     // scissor is in whole lines (menu::scissor; ❓ Prologue's is not read and kept as it is).
@@ -304,7 +306,7 @@ private:
     // `uv`: the picture's coordinates of the four corners clockwise from the top left (mImageFace's `texcoord`); none: the
     // whole picture. `held`: the picture itself; else `path`'s of the page, or with `from_disk` of the disc.
     void image(const std::string& path, const Rect& at, const std::vector<Rgba>& colors, float opacity, bool add, const SDL_FPoint* uv = nullptr,
-               bool from_disk = false, const gt3r::Tex1::Image* held = nullptr) {
+               bool from_disk = false, const gt3r::Tex1::Image* held = nullptr, float base_w = -1.0f, bool widen = true) {
         const gt3r::Tex1::Image* img = held ? held : path.empty() ? nullptr : from_disk ? disk_image(path) : pack_image(path);
         SDL_Texture* t = texture(img, path);
         if (!t) return;
@@ -313,12 +315,16 @@ private:
         const bool corners = colors.size() >= 4;
         const Rgba tint = colors.empty() ? Rgba{} : colors[0];
         const SDL_BlendMode blend = add ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND;
+        // Convert un-animated page width (640-wide canvas) to 480-wide UI units so widening never depends on
+        // offscreen target pixel scale (transitions, car fades) or zoom/bounce animation.
+        const float layout_w = (base_w >= 0 ? base_w : at.w) * (shape::kPageWidth / 640.0f);
         if (m_.identity() && !uv && !corners && at.w >= 0 && at.h >= 0) {
             SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
             SDL_SetTextureAlphaMod(t, u8(std::clamp(tint.a * opacity, 0.0f, 255.0f)));
             SDL_SetTextureBlendMode(t, blend);
             const SDL_FRect dst = to_screen(at);
-            shape::render_texture(r_, t, nullptr, &dst);
+            if (widen) shape::render_texture(r_, t, nullptr, &dst, layout_w);
+            else SDL_RenderTexture(r_, t, nullptr, &dst);
             return;
         }
         static const SDL_FPoint whole[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
@@ -327,7 +333,7 @@ private:
             const std::array<float, 4> k = menu::corner_color(corners ? colors[i] : tint, opacity, corners);
             c[i] = {k[0], k[1], k[2], k[3]};
         }
-        quad(t, at, uv ? uv : whole, c, blend);
+        quad(t, at, uv ? uv : whole, c, blend, layout_w, widen);
     }
     // A picture of the page's packs; a mod car's stands in by its body car's, a mod maker's is its own (mod_car_pictures.h).
     const gt3r::Tex1::Image* pack_image(const std::string& path) {
@@ -439,7 +445,7 @@ private:
             fill({at.x, at.y + at.h * y0, at.w, at.h * (y1 - y0)}, {top, top, bottom, bottom}, opacity, false);
             from = to;
         }
-        image(w.text(metallic ? "image_path0" : "image_path1"), at, tint, opacity, true); // (blend mode 1, ALPHA 0x48: 0x1598B8, 0x215ED0)
+        image(w.text(metallic ? "image_path0" : "image_path1"), at, tint, opacity, true, nullptr, false, nullptr, -1.0f, false); // (blend mode 1, ALPHA 0x48: 0x1598B8, 0x215ED0)
     }
 
     // One colour, or four for the corners clockwise from the top left.
@@ -578,7 +584,8 @@ private:
             const Rect r{at.x + part.at.x, at.y + part.at.y, part.at.w, part.at.h};
             const std::vector<Rgba> c = menu::frame_part_colors(colors, part.at, at.w, at.h);
             const std::string path = w.text(part.picture);
-            if (const gt3r::Tex1::Image* picture = path.empty() ? nullptr : project_->image(page_, path, true)) image(path, r, c, opacity, add, nullptr, false, picture);
+            // A 9-slice frame's parts join edge-to-edge (and mix pictures with plain fills), so keep each part's own outline.
+            if (const gt3r::Tex1::Image* picture = path.empty() ? nullptr : project_->image(page_, path, true)) image(path, r, c, opacity, add, nullptr, false, picture, -1.0f, false);
             else fill(r, c.empty() ? std::vector<Rgba>{Rgba{}} : c, opacity, add);
         }
     }
@@ -912,6 +919,7 @@ private:
         if (!menu::state_shows(state, int(w.number("visible_condition")), int(w.number("visible_compare")))) return;
         Rect at = parent;
         if (const std::optional<Rect> g = w.rect("geometry")) at = {parent.x + g->x, parent.y + g->y, g->w, g->h};
+        const Rect base_at = at;
         opacity *= std::clamp(w.number("opacity", 1), 0.0f, 1.0f);
         if (opacity <= 0) return;
         // A widget made larger (a move actor's, a list's chosen row) grows about its middle.
@@ -977,7 +985,7 @@ private:
                 fill({640, at.y, beside, at.h}, black, face, false);
                 set_clip(clip);
             }
-            image(w.text("image_path"), at, colors, face, add, has_uv ? uv : nullptr, w.number("from_disk") != 0, chunk);
+            image(w.text("image_path"), at, colors, face, add, has_uv ? uv : nullptr, w.number("from_disk") != 0, chunk, base_at.w);
         }
         else if (t == "FrameImageFace") frame(w, at, colors, face, add);
         else if (t == "ToolTipFace" && w.number("detached") == 0 && w.text("value").empty() && w.text("text").empty() && !w.has("key")) {

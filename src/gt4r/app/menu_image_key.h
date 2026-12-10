@@ -13,6 +13,7 @@ inline u64 image_key(const gt3r::Tex1::Image& img) {
     u64 h = 1469598103934665603ull;
     auto mix = [&h](u64 v) { h = (h ^ v) * 1099511628211ull; };
     mix(img.width), mix(img.height);
+    mix(img.layout_width()), mix(img.layout_height());
     const size_t words = img.rgba.size();
     const size_t step = words > 512 ? words / 512 : 1;
     for (size_t i = 0; i < words; i += step) mix(img.rgba[i]);
