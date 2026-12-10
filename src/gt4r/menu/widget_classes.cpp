@@ -480,7 +480,10 @@ bool bar_point(Runtime& rt, LiveWidget& w, float x, float y) {
     const float lo = bar_num(w, "min", 0), hi = std::max(lo, bar_num(w, "max", slider ? 1 : 100));
     float v = dmin + f * (dmax - dmin);
     if (slider) {
-        const int i = std::clamp(int(std::lround(v)), int(lo), int(hi));
+        // The nearest index the keys land on: min and whole steps from it (slider_move's `step`), or max (where they stop).
+        const int step = std::max(int(w.data.number("step")), 1);
+        int i = std::clamp(int(lo) + int(std::lround((v - lo) / float(step))) * step, int(lo), int(hi));
+        if (std::fabs(v - hi) < std::fabs(v - float(i))) i = int(hi);
         if (i == w.index()) return false;
         bar_seti(w, "index", i);
         slider_notify(rt, w, true);

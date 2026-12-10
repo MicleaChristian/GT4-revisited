@@ -381,10 +381,11 @@ bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& 
     if (!drag.started) {
         drag = {};
         drag.started = true;
-        // A bar: the focus there and, while its keys move it, the value following the point.
+        // A bar whose keys move it now (no popup, or its popup open): the focus there and the value following the point. Any
+        // other bar (its popup closed) leaves the drag to the list or the scroll window under it.
         if (taking(rt)) {
             const PointerHit h = pointer_hit(rt, drawn, x0, y0);
-            if (h.kind == PointerHit::Kind::Widget && (h.widget->is("SliderBar") || h.widget->is("ScaleBar"))) {
+            if (h.kind == PointerHit::Kind::Widget && bar_pointable(*h.widget)) {
                 if (!is_focus(rt, h)) focus_on(rt, h.widget);
                 drag.bar = h.widget, drag.on_bar = true;
             }

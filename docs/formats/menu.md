@@ -274,11 +274,13 @@ moves the pad makes, so the scripts see nothing new:
   only its rows are.
 - **A tap or a click** on what does not have the focus puts it there (the page's `navigate_sound`; a select box's index
   moves with its sound and `onValueChanged`; a list box's row as `focus_index`); on what has it, Accept. On a focused
-  bar whose keys move it (no popup, or its popup open) a tap beside the pinch is the key toward it.
-- **A drag** that starts on a bar takes the focus to it and, while its keys move it, sets the value under the point as it
-  goes: the value whose pinch's middle stands there, over display_min to display_max, kept to min and max (a ScaleBar's on
-  its `step` from min), told as a key would tell it (the `param` sound, `onValueChanged`; a ScaleBar's `onStepChanged` too). Off an open option
+  bar whose keys move it (no popup, or its popup open) a tap beside the pinch is the key toward it. Off an open option
   list, Cancel; off a bar whose popup is open, Accept (the value kept). On a page with nothing that takes the focus, Start (the opening movie's script skips on Start alone; Prologue's pages take Start as Accept).
+- **A drag** that starts on a bar whose keys move it (no popup, or its popup open) takes the focus to it and sets the value
+  under the point as it goes: the value whose pinch's middle stands there, over display_min to display_max, kept to min and
+  max and put on a value its keys land on (a SliderBar's index on its `step` from min, or max; a ScaleBar's value on its
+  `step` from min), told as a key would tell it (the `param` sound, `onValueChanged`; a ScaleBar's `onStepChanged` too). A
+  drag that starts on a bar whose popup is closed is the list's or scroll window's under it.
 - **A hover** (a mouse, not a finger) focuses what it is over; a row of a list or select box only when the rows fit
   (rows that scroll would move under a pointer that stays still), and nothing in a scroll window or box (the map). So one click chooses with a mouse, and a finger taps
   twice.
