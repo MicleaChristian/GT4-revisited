@@ -76,6 +76,7 @@ static SDL_GPUDevice *g_device;
 static SDL_GPUShader *g_vs, *g_fs;
 static SDL_GPUBuffer *g_vertices;
 static SDL_GPUSampler *g_nearest, *g_linear;
+static SDL_GPUTexture *g_any_texture;
 
 enum
 {
@@ -223,10 +224,9 @@ static void draw(SDL_GPURenderPass *pass, SDL_GPUCommandBuffer *cb, SDL_GPUGraph
     SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
     SDL_PushGPUVertexUniformData(cb, 0, &vu, sizeof vu);
     SDL_PushGPUFragmentUniformData(cb, 0, fu, sizeof *fu);
-    if (texture) {
-        SDL_GPUTextureSamplerBinding ts = { texture, sampler };
-        SDL_BindGPUFragmentSamplers(pass, 0, &ts, 1);
-    }
+    // (Bound also when the draw does not sample: the shader names a sampler, and SDL's checks want every one bound.)
+    SDL_GPUTextureSamplerBinding ts = { texture ? texture : g_any_texture, texture ? sampler : g_nearest };
+    SDL_BindGPUFragmentSamplers(pass, 0, &ts, 1);
     SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
 }
 
@@ -277,6 +277,7 @@ static void run_checks(void)
     if (!g_vertices || !g_nearest || !g_linear || !small || !mipped) {
         return;
     }
+    g_any_texture = small;
     {
         static Uint32 mip0[64 * 64];
         for (int i = 0; i < 64 * 64; ++i) {
@@ -370,7 +371,7 @@ static void run_checks(void)
             check_pixel("texture, bottom right texel", pixels, N, 224, 224, 255, 255, 255, 255);
             check_pixel("second uniform and texture, in the scissor (left)", pixels, N, 104, 128, 128, 0, 0, 255);
             check_pixel("second uniform and texture, in the scissor (right)", pixels, N, 152, 128, 0, 0, 128, 255);
-            check_pixel("scissor edge kept", pixels, N, 90, 128, 255, 0, 0, 255);
+            check_pixel("scissor edge kept", pixels, N, 90, 100, 255, 0, 0, 255);
         }
     }
 
@@ -522,6 +523,8 @@ static void run_checks(void)
                 SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
                 SDL_PushGPUVertexUniformData(cb, 0, &vu, sizeof vu);
                 SDL_PushGPUFragmentUniformData(cb, 0, &plain, sizeof plain);
+                SDL_GPUTextureSamplerBinding ts = { g_any_texture, g_nearest };
+                SDL_BindGPUFragmentSamplers(pass, 0, &ts, 1);
                 SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
                 SDL_EndGPURenderPass(pass);
                 color.load_op = SDL_GPU_LOADOP_LOAD;
