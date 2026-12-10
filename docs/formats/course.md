@@ -410,7 +410,8 @@ the full scenery.
   half-texel steps along an axis s times as fine, both axes together as the original's passes and
   the rest along the finer one, at most 24 an axis (past that the scale is held to sqrt(24 / n)).
   The steps filter as the GS does (each lerp truncated, about a level of light lost a step) only at
-  the original's size; a larger picture's filter plainly. The
+  the original's size; a larger picture's filter plainly with nothing truncated (the engine's
+  `DrawItem::exact_texel`), so the many steps lose no light. The
   steps' drift past the original's (n x s / 2 texels) is taken off the composite's texture
   coordinates, which are the original's 0 .. w + 0.5 - n at the scale
   (`race::road_reflection_span`), so the picture lies on the road where the original's does. The

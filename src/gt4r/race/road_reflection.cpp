@@ -138,12 +138,14 @@ SDL_GPUTexture* RoadReflection::render(render::View3D& v, const render::Mat4& vi
     bo.sort_blended = false;
     int k = 0; // (the picture is slot 0; the passes take 1 and 2 by turns)
     // The GS's filter (each lerp truncated, about a level of light lost a pass) only at the original's size, as the engine's
-    // WetRoad::render: a larger picture's many more steps filter plainly, or they would darken it by several levels.
+    // WetRoad::render: a larger picture's many more steps filter plainly with nothing truncated (DrawItem::exact_texel), or
+    // they would darken it by several levels.
     const bool gs = w == width_ && h == height_;
     auto pass = [&](const render::GpuModel* q) {
         render::DrawItem it{q, {}, 0};
         it.texture = t;
         it.gs_bilinear = gs;
+        it.exact_texel = !gs;
         it.wheel_steps = {float(w), float(h), 0, 0};
         t = v.render_offscreen(1 + (k++ & 1), w, h, {}, {}, {0, 0, 0}, {it}, bo);
         return t != nullptr;

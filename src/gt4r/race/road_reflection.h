@@ -12,8 +12,9 @@
 // - the composite stretches (0, 0) .. (w + 0.5 - n, h + 0.5 - n) texels over the frame, n the blur passes;
 // - its color is (+0xC10, +0xC14, +0xC18) x +0xC1C as GS bytes (0x4AA1D8: int(min(c x 128 + 0.5, 255))), the picture
 //   modulated by it: the picture itself holds the scenery at full strength.
-// With Reflection quality High ([video] reflections) ours draws the picture at the 3D picture's resolution: its size to the race view's pixels as the original's to its frame's
-// (640 x 448 a view), with the blur passes that give the original's spread at that size (the engine's race::wet_road_size).
+// With Reflection quality High ([video] reflections) ours draws the picture at the 3D picture's resolution: its size to
+// the race view's pixels as the original's to its frame's (640 x 448 a view), with the blur passes that give the original's
+// spread at that size (the engine's race::wet_road_size).
 
 #include "gt4r/base/types.h"
 #include "race/wet_road.h"
