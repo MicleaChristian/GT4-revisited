@@ -286,8 +286,13 @@ void App::draw_fps(bool own_page) {
     int pw = 0, ph = 0;
     SDL_GetCurrentRenderOutputSize(renderer_, &pw, &ph);
     const float k = std::max(0.25f, std::min(float(pw) / Ui::kWidth, float(ph) / Ui::kHeight)); // pixels per UI unit
-    char text[16];
-    std::snprintf(text, sizeof text, "%d FPS", int(std::lround(fps_shown_)));
+    char text[32];
+    // Developer tools' Resolution beside the frame rate ([video] fps_resolution): the 3D views' size now (the dynamic
+    // resolution's, or the setting's).
+    if (video_.fps_resolution && gpu_)
+        std::snprintf(text, sizeof text, "%d FPS  %d%%", int(std::lround(fps_shown_)), int(std::lround(gpu_->render_scale() * 100)));
+    else
+        std::snprintf(text, sizeof text, "%d FPS", int(std::lround(fps_shown_)));
     const float w = std::ceil(Ui::text_width(text)) + 8, h = Ui::kChar + 4;
     // The area it keeps to (UI units): the whole output, or on phones and tablets the part clear of the cutout and rounded corners.
     float x0 = 0, y0 = 0, x1 = float(pw) / k, y1 = float(ph) / k;

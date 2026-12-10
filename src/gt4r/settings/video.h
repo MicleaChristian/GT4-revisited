@@ -12,6 +12,7 @@
 //   vsync = on               ; on | off
 //   limit_60fps = off        ; on: displays faster than 60 Hz get about 60 frames a second
 //   show_fps = off           ; on: the frames drawn a second in the top left corner
+//   fps_resolution = off     ; on: with show_fps, the 3D resolution now beside them (Developer tools)
 //   msaa = 4                 ; 1 | 2 | 4 | 8 (phones and tablets: 2)
 //   anisotropy = 4           ; 1 | 2 | 4 | 8 | 16
 //   render_scale = auto      ; auto | 0.5 .. 4.0, the 3D views' size beside the screen's
@@ -51,6 +52,7 @@ using CarDetail = gt3r::render::CarDetail;
 
 struct Video {
     bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
+    bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
     bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true;
     // Stretch images to 16:9: a mod's pictures drawn narrow for a TV that stretches the console's picture to 16:9 (4/3 wider in shape
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.

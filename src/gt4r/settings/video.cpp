@@ -56,6 +56,7 @@ Video Video::load(const gt3r::IniDocument& c) {
     v.vsync = flag(c, "vsync", v.vsync);
     v.limit_60fps = flag(c, "limit_60fps", v.limit_60fps);
     v.show_fps = flag(c, "show_fps", v.show_fps);
+    v.fps_resolution = flag(c, "fps_resolution", v.fps_resolution);
     v.dynamic_resolution = flag(c, "dynamic_resolution", v.dynamic_resolution);
     v.texture_packs = flag(c, "texture_packs", v.texture_packs);
     v.showroom_wheels = flag(c, "showroom_wheels", v.showroom_wheels);
@@ -92,6 +93,7 @@ void Video::save(gt3r::IniDocument& c) const {
     on_off("vsync", vsync, was.vsync);
     on_off("limit_60fps", limit_60fps, was.limit_60fps);
     on_off("show_fps", show_fps, was.show_fps);
+    on_off("fps_resolution", fps_resolution, was.fps_resolution);
     on_off("dynamic_resolution", dynamic_resolution, was.dynamic_resolution);
     on_off("texture_packs", texture_packs, was.texture_packs);
     on_off("showroom_wheels", showroom_wheels, was.showroom_wheels);
