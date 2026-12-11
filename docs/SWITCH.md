@@ -39,6 +39,9 @@ Settings, Video, *3D renderer* has two choices on the Switch, taken at the next 
 When deko3d does not start, the game says why in `gt4r.log` and draws with OpenGL ES. Settings'
 *Graphics driver* row names the one in use.
 
+Both sticks pressed in together show or hide the frame rate counter anywhere, a race included
+(the same as Settings' *Frame rate counter* row, and kept as it is).
+
 deko3d is not a renderer SDL has: `switch/sdl` adds it to devkitPro's port.
 
 - `switch/sdl/src/gpu/deko3d/SDL_gpu_deko3d.c`: the SDL_GPU driver. Its first comment says how
@@ -64,9 +67,11 @@ deko3d is not a renderer SDL has: `switch/sdl` adds it to devkitPro's port.
   written to the log (`deko3d: ...`) before the program stops, where the plain build stops with
   Atmosphère's crash report alone. For tests; it is slower.
 
-No emulator was found to check deko3d with: Eden 0.2.1 closes at once on devkitPro's own deko3d
-example, and Ryubing 1.3.3 runs that example but was not made to run the game. What this page
-says of deko3d is checked on a console or not at all.
+deko3d runs on a console (a Switch at its stock clock: the owner reports 60 frames a second
+nearly everywhere) and in Ryubing 1.4.0, where `dktest` passes and the game draws; Eden 0.2.1
+closes at once on devkitPro's own deko3d example. An emulator does not check what the GPU takes:
+a sample mask wider than 16 bits passed in Ryubing and stopped the console's queue at the first
+frame (`GPU method error ... [b197:3ef]` in `gt4r.log` of the checking build).
 
 ## The code
 

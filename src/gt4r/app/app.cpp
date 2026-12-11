@@ -1043,6 +1043,17 @@ SDL_AppResult App::event(const SDL_Event& e) {
         video_.fullscreen = fullscreen();
         set_video(v);
     }
+#if defined(__SWITCH__)
+    // Both sticks pressed in: the frame rate counter shown or hidden, anywhere (a race too), and kept as Settings' row keeps it.
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+        const SDL_GamepadButton other = e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK ? SDL_GAMEPAD_BUTTON_RIGHT_STICK : SDL_GAMEPAD_BUTTON_LEFT_STICK;
+        if (SDL_Gamepad* pad = SDL_GetGamepadFromID(e.gbutton.which); pad && SDL_GetGamepadButton(pad, other)) {
+            settings::Video v = video_;
+            v.show_fps = !v.show_fps;
+            set_video(v);
+        }
+    }
+#endif
     // Full screen entered or left another way (macOS's green button, the window manager): kept too.
     if ((e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) && !scripted_) {
         if (const bool on = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN; video_.fullscreen != on) {
