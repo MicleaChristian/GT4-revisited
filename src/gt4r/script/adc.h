@@ -18,6 +18,9 @@ enum class Op : u8 {
     FloatConst, FunctionDefine, Import, IntConst, Jump, JumpNotZero, JumpZero, ListAssign, LocalDefine, LogicalAnd,
     LogicalOr, MethodDefine, ModuleDefine, NilConst, Nop, Pop, Print, Require, SetState, StaticDefine, StringConst,
     StringPush, Throw, TryCatch, UnaryAssignOperator, UnaryOperator, Undef, VariablePush,
+    // Version 7 (the GT4 Online build Gran Turismo 4 Spec II runs) numbers its three new classes after these:
+    // ATTRIBUTE_EVAL and VARIABLE_EVAL (the push and an EVAL as one) and SOURCE_FILE (the source's name: nothing to run).
+    AttributeEval, VariableEval, SourceFile,
     Count
 };
 const char* op_name(Op op); // "ARRAY_PUSH"
@@ -50,8 +53,8 @@ struct Script {
     static bool is_script(ByteSpan d) { return d.size() >= 8 && gt3r::has_magic(d, "ADCH"); }
     // The bytecode version of a file (the three digits after the magic); 0 when it is not one.
     static int version_of(ByteSpan d);
-    // Throws FormatError; only version 5 is read (the game's own scripts; a few leftover files of
-    // versions 1 to 3 are on the disc).
+    // Throws FormatError; versions 5 (the game's own scripts; a few leftover files of versions 1 to 3 are on the disc) and
+    // 7 (Gran Turismo 4 Spec II's) are read.
     static Script parse(ByteSpan file);
 };
 

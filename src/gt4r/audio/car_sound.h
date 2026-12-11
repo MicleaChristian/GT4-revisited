@@ -264,8 +264,12 @@ private:
     float heart_phase_ = 0; // the heartbeat's phase (car + 0x788 for a car of category 3)
 
     Effect turbine_fx_, whine_fx_, cabin_fx_, nitrous_fx_, blow_off_fx_, landing_fx_, backfire_fx_[2], clash_fx_[3], heartbeat_fx_;
+    // Gran Turismo 4 Spec II's effects (its se.inf): the cabin's rush as two sides (in_car_l, in_car_r, cabin_fx_ the left
+    // one; it has no in_car) and a gear change's clunk (shift_change). None on a retail disc.
+    Effect cabin_r_fx_, shift_fx_;
+    int last_clutch_ = 1;
     std::array<Effect, kWheelNotes> wheel_fx_{};
-    Loop turbine_, whine_, cabin_, nitrous_;
+    Loop turbine_, whine_, cabin_, cabin_r_, nitrous_;
     gt3r::SurroundCue cue_[3], wheel_cue_[4]; // the engine's, the body's, the exhaust's places; each wheel's
     std::array<std::array<Loop, kWheelNotes>, 4> wheels_{};
     Report report_;

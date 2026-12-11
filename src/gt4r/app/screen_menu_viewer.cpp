@@ -1209,7 +1209,10 @@ private:
         // then type; without one the game's keyboard is tapped and the system's stays closed, as on Android)
         if (SDL_HasKeyboard())
 #endif
+#if !defined(__SWITCH__) // (the Switch's SDL opens the system keyboard with any text input and always lists a keyboard; that
+                         // keyboard then holds the controller, so there the game's own keyboard alone is used)
             gt3r::start_text_input(typing_window_, true);
+#endif
         typing_on_ = true;
     }
     void typing_stop() {

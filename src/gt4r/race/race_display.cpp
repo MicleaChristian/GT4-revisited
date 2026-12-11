@@ -63,10 +63,42 @@ constexpr DisplaySites kDisplaySites[] = {
     {kSpeedFacesMph, {{{0x9949648d5737e39cull, 16, 4}}}},
 };
 
-// v1.01's and Europe's programs have the tables at v1.01's places; any other build's are looked for once per program.
+// Gran Turismo 4 Spec II v1.08 (SCUS-97436, its GT4 Online build): v1.01's tables and dial faces, the same rows and places,
+// at its own addresses (found by their contents). Its display object keeps its members elsewhere: each row's first word is
+// translated to v1.01's (most are 0x40 lower; four moved). Its common table has one element of its own (0x28DD), not drawn.
+struct Spec2Table {
+    u32 v101, spec2;
+};
+constexpr Spec2Table kSpec2Tables[] = {
+    {kTableCommon, 0x6EC988}, {kTableTimes, 0x6EC818}, {kTableTotal, 0x6EC8D0}, {kTableMode1, 0x6ECBA8}, {kTableStacked, 0x6ECDE8},
+    {kTableSide, 0x6ECFE0},   {kRevFaces, 0x6EEDE0},   {kSpeedFacesKmh, 0x6F1BB8}, {kSpeedFacesMph, 0x6F1B80},
+};
+constexpr std::pair<u32, u32> kSpec2Members[] = { // Spec II's first word, v1.01's
+    {0x10C9, 0x1109}, {0x12C1, 0x1301}, {0x1359, 0x1399}, {0x13F9, 0x1439}, {0x1469, 0x14A9}, {0x1549, 0x1589},
+    {0x15B9, 0x15F9}, {0x1629, 0x1669}, {0x1645, 0x1685}, {0x1661, 0x16A1}, {0x167D, 0x16BD}, {0x177D, 0x17BD},
+    {0x239D, 0x23DD}, {0x24ED, 0x252D}, {0x2A2D, 0x291D}, {0x2B7D, 0x2A6D}, {0x2CCD, 0x2BBD}, {0x4301, 0x2D79},
+};
+constexpr u32 kSpec2OwnMember = 0x28DD;
+
+// Spec II v1.08's program: its rev counter's first face names "rev_4000" where the table should be.
+bool is_spec2_program(ByteSpan program, u32 load_address) {
+    constexpr u32 at = 0x6EEDE0 + 12;
+    if (load_address > at || at - load_address + 4 > program.size()) return false;
+    const u32 name = rd32(program, at - load_address);
+    if (name < load_address || name - load_address + 9 > program.size()) return false;
+    return std::memcmp(program.data() + (name - load_address), "rev_4000", 9) == 0;
+}
+
+// v1.01's and Europe's programs have the tables at v1.01's places; Spec II's at its own (above); any other build's are looked
+// for once per program.
 u32 table_at(ByteSpan program, u32 load_address, u32 address) {
     const std::optional<sim::Release> release = sim::release_of(program, load_address);
     if (release == sim::Release::Us || release == sim::Release::Europe) return address;
+    if (is_spec2_program(program, load_address)) {
+        for (const Spec2Table& t : kSpec2Tables)
+            if (t.v101 == address) return t.spec2;
+        return address;
+    }
     struct Found {
         const u8* data = nullptr;
         size_t size = 0;
@@ -96,6 +128,7 @@ u32 table_at(ByteSpan program, u32 load_address, u32 address) {
 bool read_table(ByteSpan program, u32 load_address, u32 address, std::vector<DisplayPlace>& out) {
     // (Japan's display object has its members 4 bytes before v1.01's: its rows name them so, 0x1395 for v1.01's 0x1399)
     const u32 member_shift = sim::release_of(program, load_address) == sim::Release::Japan ? 4 : 0;
+    const bool spec2 = is_spec2_program(program, load_address);
     address = table_at(program, load_address, address);
     if (address < load_address) return false;
     size_t at = address - load_address;
@@ -105,7 +138,14 @@ bool read_table(ByteSpan program, u32 load_address, u32 address, std::vector<Dis
         const u32 member = rd32(program, at);
         if (member == 0) break;
         DisplayPlace p;
-        p.member = member - 1 + member_shift;
+        u32 word = member;
+        if (spec2) { // (its members as v1.01's; its own element is left out)
+            if (member == kSpec2OwnMember) continue;
+            const auto* m = std::find_if(std::begin(kSpec2Members), std::end(kSpec2Members), [&](const auto& e) { return e.first == member; });
+            if (m == std::end(kSpec2Members)) return false;
+            word = m->second;
+        }
+        p.member = word - 1 + member_shift;
         p.x = s32(rd32(program, at + 8)), p.y = s32(rd32(program, at + 12));
         p.w = s32(rd32(program, at + 16)), p.h = s32(rd32(program, at + 20));
         const u32 ax = rd32(program, at + 0x18), ay = rd32(program, at + 0x1C);
@@ -331,7 +371,7 @@ std::vector<DialFace> read_faces(ByteSpan program, u32 load_address, u32 address
         // its picture's name ("8000": rev_8000).
         f.picture = name_at(program, load_address, rd32(program, at + row - 4));
         if (f.picture.empty() || !(f.max > f.min) || f.max > 1e6f) return {};
-        if (with_min) f.picture = prefix + f.picture;
+        if (with_min && f.picture.rfind(prefix, 0) != 0) f.picture = prefix + f.picture; // (Spec II's name "rev_4000" whole)
         else if (f.picture.rfind(prefix, 0) != 0) return {};
         out.push_back(std::move(f));
         if (last) return out;

@@ -34,7 +34,56 @@ constexpr KnownDisc kKnownDiscs[] = {
     {"SCKA_300.01", "1.00", Game::GT4, "Gran Turismo 4 (Korea)", "e399cfcfafd7431d"},
     {"SCCS_600.02", "1.00", Game::GT4, "Gran Turismo 4 (China, Simplified Chinese)", "facdb710614fab34"},
     {"SCAJ_300.07", "1.01", Game::GT4, "Gran Turismo 4 (Asia, Traditional Chinese)", "75a1eb8db010e435"},
+    // Gran Turismo 4 Spec II, a mod of the GT4 Online Public Beta (SCUS-97436, no CORE.GT4): v1.08's files (docs/SPEC2.md).
+    {"SCUS_974.36", "1.00", Game::GT4, "Gran Turismo 4 Spec II (NTSC-U/C)", "ebc5ab4cbc603ddd"},
 };
+
+// Gran Turismo 4 Spec II keeps the retail game's sound files in other folders (its program reads /sound_gt/... and
+// carsound/...): each is also listed at the path the retail game's has, so the readers of those find them. A path the
+// disc already has stays its own.
+struct PathAlias {
+    const char* from; // a file, or a folder ending in '/'
+    const char* to;
+};
+constexpr PathAlias kSpec2Aliases[] = {
+    // engine/, normal0-3/, turbo0-3/: read as the retail program does (ENGINE +0x18, MUFFLER +6, +4 with a turbine kit).
+    // exh0-3/ are v2.00's normal/turbo files again, by engine sound id; v1.08's program never opens them.
+    {"carsound/", "sound/"},
+    {"sound_gt/sound/se.inf", "sound/gt4se.inf"}, // (the effect index Spec II's program reads; v2.00 has both names)
+    {"sound_gt/sound/", "sound/"},      // gt4race.ins, gt4race2.ins, gt4count.ins, roadnoiz.es, sdvol.dat (Spec II's own)
+    {"sound_gt/spu/", "music/"},        // <region>/mid.inf, *.ins, *.sqt
+    {"sound_gt/ads/", "bgm/"},          // <region>/: the race music (v2.00's bgm/<region>, ads.inf its index)
+};
+
+// A plain ELF (the boot file of a disc without CORE.GT4) as an unpacked program: its loaded segments laid out from the
+// lowest address, in the file's order (a later segment over an earlier one: Spec II's .plugin lies inside .data).
+gt3r::CoreImage elf_image(ByteSpan elf) {
+    if (elf.size() < 0x34 || rd32(elf, 0) != 0x464C457Fu || elf[4] != 1 || elf[5] != 1) throw FormatError("boot file: not a 32-bit little-endian ELF");
+    const u32 phoff = rd32(elf, 0x1C), phentsize = rd16(elf, 0x2A), phnum = rd16(elf, 0x2C);
+    if (phentsize < 0x20 || phnum == 0 || phnum > 64 || phoff + u64(phnum) * phentsize > elf.size()) throw FormatError("boot file: bad program headers");
+    struct Segment {
+        u32 offset, vaddr, filesz;
+    };
+    std::vector<Segment> segs;
+    u32 lo = ~0u, hi = 0;
+    for (u32 i = 0; i < phnum; ++i) {
+        const size_t h = phoff + size_t(i) * phentsize;
+        if (rd32(elf, h) != 1) continue; // PT_LOAD
+        const Segment g{rd32(elf, h + 4), rd32(elf, h + 8), rd32(elf, h + 0x10)};
+        if (g.filesz == 0) continue;
+        if (u64(g.offset) + g.filesz > elf.size()) throw FormatError("boot file: segment past the end");
+        segs.push_back(g);
+        lo = std::min(lo, g.vaddr), hi = std::max(hi, g.vaddr + g.filesz);
+    }
+    if (segs.empty() || hi <= lo || hi - lo > 0x02000000) throw FormatError("boot file: segments out of range");
+    gt3r::CoreImage img;
+    img.entry_point = rd32(elf, 0x18);
+    img.load_address = lo;
+    img.image_size = hi - lo;
+    img.program.assign(hi - lo, 0);
+    for (const Segment& g : segs) std::copy_n(elf.begin() + g.offset, g.filesz, img.program.begin() + (g.vaddr - lo));
+    return img;
+}
 
 } // namespace
 
@@ -105,8 +154,14 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
 
     // The volumes: every *.VOL in the layers' roots with the volume magic, in layer order.
     const auto core = disc->find_file("CORE.GT4");
+    // Without CORE.GT4, the boot file when it is a plain ELF (Gran Turismo 4 Spec II).
+    std::optional<std::pair<gt3r::Iso9660*, gt3r::Iso9660::Entry>> boot;
+    if (!core && !info.serial.empty())
+        if (auto e = disc->find_file(info.serial); e && e->second.size >= 0x34 && rd32(image.read_at(e->first->offset(e->second), 4), 0) == 0x464C457Fu)
+            boot = e;
     gt3r::Sha256 hash;
     if (core) hash.update(core->first->read(core->second));
+    else if (boot) hash.update(boot->first->read(boot->second));
     std::vector<ImageFile> files;
     std::set<std::string> seen;
     for (gt3r::Iso9660* fs : disc->file_systems())
@@ -143,7 +198,7 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             LOG_INFO("%s: %zu files (%s)", v.name.c_str(), v.files, v.paged ? "paged index" : "front table");
             disc->volumes_.push_back(std::move(v));
         }
-    if (!core || disc->volumes_.empty()) {
+    if ((!core && !boot) || disc->volumes_.empty()) {
         LOG_WARN("%s: no CORE.GT4 and GT4.VOL (%s)", path.c_str(), info.serial.empty() ? "no SYSTEM.CNF" : info.serial.c_str());
         throw DiscMessage(disc->find_file("CORE.GT3") ? kGt3Disc : kOtherGame);
     }
@@ -156,13 +211,24 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     // The game: Gran Turismo 4's volumes have a paged index, Prologue's are read from their front table.
     info.game = disc->volumes_[0].paged ? Game::GT4 : Game::Prologue;
     info.description = std::string("Unverified ") + game_name(info.game) + " disc";
+    if (boot) {
+        info.program_file = info.serial;
+        info.plain_program = true;
+        // Spec II: SCUS-97436's serial with a Gran Turismo 4 volume and no CORE.GT4 (the GT4 Online Public Beta it is
+        // built on has neither a known release of its own here).
+        info.spec2 = info.serial == "SCUS_974.36" && info.game == Game::GT4;
+        if (info.spec2) info.description = "Unverified Gran Turismo 4 Spec II disc";
+    }
+    // (a release may be listed more than once, by each of its versions' files: a match on any is the release's own)
+    bool listed = false;
     for (const KnownDisc& k : kKnownDiscs)
         if (info.serial == k.serial && info.version == k.version) {
             info.game = k.game;
-            info.description = k.description;
-            info.modified = info.digest != k.digest;
-            info.verified = !info.modified;
+            if (!info.verified) info.description = k.description;
+            listed = true;
+            if (info.digest == k.digest) info.verified = true;
         }
+    info.modified = listed && !info.verified;
     if (info.modified) LOG_WARN("Disc %s v%s: files differ from the release's (a modified copy)", info.serial.c_str(), info.version.c_str());
     else if (!info.verified) LOG_WARN("Disc %s v%s has not been verified; continuing", info.serial.c_str(), info.version.c_str());
     info.key = gt3r::short_serial(info.serial);
@@ -179,6 +245,27 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     info.language = europe ? "GB" : traditional_chinese ? "TW" : japan ? "JP" : korea ? "KR" : simplified_chinese ? "CN" : "US";
     info.product = std::string(europe ? "BE" : japan ? "BI" : korea ? "BK" : simplified_chinese ? "BC" : "BA") + (gt3r::short_serial(info.serial).empty() ? "SCUS-97328" : gt3r::short_serial(info.serial));
 
+    if (info.spec2) {
+        std::set<std::string> paths;
+        for (const ImageFile& f : files) paths.insert(f.path);
+        const size_t n = files.size();
+        size_t added = 0;
+        for (size_t i = 0; i < n; ++i)
+            for (const PathAlias& a : kSpec2Aliases) {
+                const std::string from = a.from;
+                const bool folder = from.back() == '/';
+                if (folder ? files[i].path.compare(0, from.size(), from) != 0 : files[i].path != from) continue;
+                std::string to = std::string(a.to) + (folder ? files[i].path.substr(from.size()) : std::string());
+                if (paths.insert(to).second) {
+                    ImageFile copy = files[i];
+                    copy.path = std::move(to);
+                    files.push_back(std::move(copy));
+                    ++added;
+                }
+                break;
+            }
+        LOG_INFO("Spec II: %zu files also listed at the retail game's sound paths", added);
+    }
     disc->image_ = std::make_unique<ArchiveImage>(image, std::move(files));
     for (size_t i = 0; i < disc->image_->files().size(); ++i) disc->by_path_[disc->image_->files()[i].path] = i;
     disc->volume_ = std::make_unique<gt3r::Volume>(*disc->image_, 0, disc->image_->size(), "The disc's volumes"); // (its name in the engine's log lines and errors)
@@ -196,14 +283,16 @@ const ImageFile* Disc::file(const std::string& path) const {
 }
 
 Bytes Disc::read_program() {
-    const auto core = find_file("CORE.GT4");
-    if (!core) throw FormatError("CORE.GT4 missing");
+    const auto core = find_file(info_.program_file);
+    if (!core) throw FormatError(info_.program_file + " missing");
     return core->first->read(core->second);
 }
 
 namespace {
 
-std::shared_ptr<const gt3r::CoreImage> unpack(const Bytes& core) { return std::make_shared<const gt3r::CoreImage>(gt3r::CoreImage::decode(core)); }
+std::shared_ptr<const gt3r::CoreImage> unpack(const Bytes& core, bool elf) {
+    return std::make_shared<const gt3r::CoreImage>(elf ? elf_image(core) : gt3r::CoreImage::decode(core));
+}
 
 } // namespace
 
@@ -211,7 +300,7 @@ void Disc::prepare_program() {
     std::lock_guard lock(program_mutex_);
     if (program_.valid()) return;
     try {
-        program_ = std::async(std::launch::async, [core = read_program()] { return unpack(core); }).share();
+        program_ = std::async(std::launch::async, [core = read_program(), elf = info_.plain_program] { return unpack(core, elf); }).share();
     } catch (const std::exception&) {
         // (no program, or no thread: program_image() says so, or does it)
     }
@@ -221,7 +310,7 @@ std::shared_ptr<const gt3r::CoreImage> Disc::program_image() {
     std::shared_future<std::shared_ptr<const gt3r::CoreImage>> work;
     {
         std::lock_guard lock(program_mutex_);
-        if (!program_.valid()) program_ = std::async(std::launch::deferred, [core = read_program()] { return unpack(core); }).share();
+        if (!program_.valid()) program_ = std::async(std::launch::deferred, [core = read_program(), elf = info_.plain_program] { return unpack(core, elf); }).share();
         work = program_;
     }
     return work.get();

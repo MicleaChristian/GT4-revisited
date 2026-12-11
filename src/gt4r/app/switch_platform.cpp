@@ -117,3 +117,44 @@ int __wrap_chmod(const char*, mode_t) { return 0; }
 int __wrap_fchmod(int, mode_t) { return 0; }
 }
 #endif
+
+// The HOME button and the power button: the system's messages, handled every frame by the game itself. (SDL's event pump
+// calls appletMainLoop too; the owner's console still ignored both buttons, 2026-12-11.) The focus handling mode is
+// libnx's default made explicit: suspended while the HOME menu is open or the console sleeps. Each message is logged
+// ("Applet: ..."), so a run that still ignores the buttons shows whether the system sent anything.
+#if defined(__SWITCH__)
+#include "base/log.h"
+
+#include <switch.h>
+
+namespace {
+AppletHookCookie g_applet_cookie;
+void applet_hook(AppletHookType hook, void*) {
+    switch (hook) {
+    case AppletHookType_OnFocusState: LOG_INFO("Applet: focus %d", int(appletGetFocusState())); break;
+    case AppletHookType_OnOperationMode: LOG_INFO("Applet: operation mode %d", int(appletGetOperationMode())); break;
+    case AppletHookType_OnPerformanceMode: LOG_INFO("Applet: performance mode %d", int(appletGetPerformanceMode())); break;
+    case AppletHookType_OnExitRequest: LOG_INFO("Applet: exit requested"); break;
+    case AppletHookType_OnResume: LOG_INFO("Applet: resumed"); break;
+    case AppletHookType_OnCaptureButtonShortPressed: LOG_INFO("Applet: capture button"); break;
+    case AppletHookType_OnAlbumScreenShotTaken: break;
+    case AppletHookType_RequestToDisplay: LOG_INFO("Applet: request to display"); break;
+    default: LOG_INFO("Applet: hook %d", int(hook)); break;
+    }
+}
+} // namespace
+
+namespace gt4r {
+
+void nx_applet_setup() {
+    const Result rc = appletSetFocusHandlingMode(AppletFocusHandlingMode_SuspendHomeSleep);
+    appletHook(&g_applet_cookie, applet_hook, nullptr);
+    LOG_INFO("Applet: type %d, focus handling %s (0x%x), focus %d", int(appletGetAppletType()), R_SUCCEEDED(rc) ? "set" : "not set",
+             unsigned(rc), int(appletGetFocusState()));
+}
+
+// False when the system asks the program to end.
+bool nx_applet_pump() { return appletMainLoop(); }
+
+} // namespace gt4r
+#endif

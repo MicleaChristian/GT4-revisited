@@ -22,19 +22,30 @@ s16 s16_at(ByteSpan d, size_t o) { return s16(rd16(d, o)); }
 // and hold 100 in every row, which is what the table is known by.
 constexpr size_t kGainRow = 2 * RaceSoundTables::kChannels, kSpare = 7;
 
-bool find_gains(ByteSpan d, RaceSoundTables& t, size_t* where = nullptr) {
-    u8 tail[2 * kSpare];
-    for (size_t i = 0; i < kSpare; ++i) tail[2 * i] = 100, tail[2 * i + 1] = 0;
-    const size_t size = kGainRow * RaceSoundTables::kViews, lead = kGainRow - sizeof tail;
+// GT4 Online's (Gran Turismo 4 Spec II's) rows use five more columns for sounds of their own: two spare columns. Its first
+// seventeen columns are v1.01's.
+constexpr size_t kOnlineSpare = 2;
+
+bool find_gains(ByteSpan d, RaceSoundTables& t, size_t* where = nullptr, size_t spare = kSpare) {
+    u8 tail[2 * kSpare] = {};
+    for (size_t i = 0; i < spare; ++i) tail[2 * i] = 100, tail[2 * i + 1] = 0;
+    const size_t tail_size = 2 * spare;
+    const size_t size = kGainRow * RaceSoundTables::kViews, lead = kGainRow - tail_size;
     const u8* const begin = d.data();
     const u8* const end = begin + d.size();
     for (const u8* p = begin;;) {
-        p = std::search(p, end, tail, tail + sizeof tail);
+        p = std::search(p, end, tail, tail + tail_size);
         if (p == end) return false;
         const size_t at = size_t(p - begin);
         bool ok = at >= lead && (at - lead) % 2 == 0 && at - lead + size <= d.size();
-        for (int v = 1; ok && v < RaceSoundTables::kViews; ++v) ok = std::memcmp(p + kGainRow * size_t(v), tail, sizeof tail) == 0;
+        for (int v = 1; ok && v < RaceSoundTables::kViews; ++v) ok = std::memcmp(p + kGainRow * size_t(v), tail, tail_size) == 0;
         for (size_t k = 0; ok && k < size; k += 2) ok = s16_at(d, at - lead + k) >= 0;
+        // (with two spare columns only: the engine's gain in every view, and the afterfire's table before them as v1.01's)
+        if (ok && spare != kSpare) {
+            for (int v = 0; ok && v < RaceSoundTables::kViews; ++v) ok = s16_at(d, at - lead + kGainRow * size_t(v)) > 0;
+            const size_t af = RaceSoundTables{}.afterfire.size();
+            for (size_t k = 0; ok && k < af; k += 2) ok = at - lead >= af && d[at - lead - af + k] != 0 && d[at - lead - af + k] < d[at - lead - af + k + 1];
+        }
         if (ok) {
             for (int v = 0; v < RaceSoundTables::kViews; ++v)
                 for (int c = 0; c < RaceSoundTables::kChannels; ++c)
@@ -119,6 +130,14 @@ bool find_params(ByteSpan d, RaceSoundTables& t) {
         const size_t b = at + kRecord * n;
         if (b + kBlock > d.size()) continue;
         const u8* p = d.data() + b;
+        // GT4 Online's (Gran Turismo 4 Spec II's) block has bytes of its own between v1.01's: two after +0x05, one after
+        // v1.01's +0x14 and twenty after its +0x1B (a second in-car set). v1.01's bytes, from their places in it:
+        u8 online[kBlock];
+        if (b + 0x3E <= d.size() && p[0x06] == 0 && p[0x07] == 0) {
+            const u8* q = p;
+            for (size_t k = 0; k < kBlock; ++k) online[k] = q[k < 0x06 ? k : k < 0x15 ? k + 2 : k < 0x1C ? k + 3 : k + 0x14];
+            p = online;
+        }
         // (the wind's and the cabin's speeds and revs rise; the whine's torque is not 0)
         if (p[0x02] == 0 || p[0x10] >= p[0x11] || p[0x12] > p[0x13] || p[0x17] >= p[0x18] || p[0x09] >= p[0x0A]) continue;
         RaceSoundTables::Params& o = t.params;
@@ -173,6 +192,7 @@ RaceSoundTables RaceSoundTables::find(ByteSpan image) {
     RaceSoundTables t = flat();
     size_t gains = 0;
     t.found_gains = find_gains(image, t, &gains);
+    if (!t.found_gains) t.found_gains = find_gains(image, t, &gains, kOnlineSpare); // (GT4 Online's: Spec II)
     t.found_afterfire = t.found_gains && find_afterfire(image, gains, t);
     if (!t.found_gains && find_float_gains(image, t)) t.found_gains = true, t.option_level = false, t.layer_adsr1 = LayerPlayer::kPrologueAdsr1, t.prologue = true;
     t.found_mics = find_mics(image, t);

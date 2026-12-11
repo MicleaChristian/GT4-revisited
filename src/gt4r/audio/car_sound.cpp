@@ -277,6 +277,10 @@ bool CarSound::load(int sound_id, int variant) {
     std::snprintf(name, sizeof name, "%05d", sound_id);
     files_.engine = std::string("sound/engine/") + name;
     files_.exhaust = "sound/" + files_.variant + "/" + name;
+    // Gran Turismo 4 Spec II: an exhaust set per muffler (carsound/exh0-3, listed under sound/), by the engine's sound id,
+    // whether the car is turbocharged or not. 492 of its 689 cars as sold have their exhaust there alone (its own
+    // recordings, ids such as 60012); the others' are v2.00's normal/turbo files again. Retail discs have no such sets.
+    if (const std::string exh = "sound/exh" + std::to_string(files_.muffler) + "/" + name; vfs_.exists(exh)) files_.exhaust = exh;
     const auto bank = [&](const std::string& path) -> std::shared_ptr<const gt3r::sound::EngineBank> {
         if (banks_)
             if (const auto it = banks_->find(path); it != banks_->end()) return it->second;
@@ -323,6 +327,8 @@ void CarSound::resolve() {
     backfire_fx_[0] = effect("backfire"), backfire_fx_[1] = effect("backfire2");
     heartbeat_fx_ = effect("heartbeat");
     clash_fx_[0] = effect("clash"), clash_fx_[1] = effect("clash2"), clash_fx_[2] = effect("clash4");
+    if (!cabin_fx_) cabin_fx_ = effect("in_car_l"), cabin_r_fx_ = effect("in_car_r");
+    shift_fx_ = effect("shift_change");
     for (int n = 0; n < kWheelNotes; ++n) wheel_fx_[size_t(n)] = effect(wheel_note_name(n));
 }
 
@@ -452,6 +458,10 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
     engine_.step(&mixer_, mono, effects_), exhaust_.step(&mixer_, mono, effects_), wind_.step(&mixer_, mono, effects_);
     if (!effects_) return;
 
+    // Spec II's gear change: once as a shift starts (the clutch's state 3), at the engine.
+    if (shift_fx_ && car.live && car.clutch == 3 && last_clutch_ != 3) play_once(shift_fx_, 1.0f, g_engine * gain(SoundChannel::GearWhine), at_engine);
+    last_clutch_ = car.clutch;
+
     // The turbo's spool and the gearbox's whine, at the engine.
     report_.turbine = g_engine * gain(SoundChannel::Turbine) * float(car.live ? car.turbine_level : 0) / 128.0f;
     send(turbine_, turbine_fx_, report_.turbine, at_engine, float(car.turbine_pitch) / 6144.0f);
@@ -475,7 +485,14 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
         const float pitch = lerp_clamped(std::fabs(speed), k.incar_speed_lo, k.incar_speed_hi, k.incar_pitch_lo, k.incar_pitch_hi);
         const float rush = g_body * gain(SoundChannel::InCar) * level;
         report_.cabin = t.prologue ? rush : ease(cabin_, rush);
-        send(cabin_, cabin_fx_, report_.cabin, at_body, doppler * pitch);
+        if (cabin_r_fx_) { // (Spec II: each side its own recording)
+            Placement left = at_body, right = at_body;
+            left.right = 0, right.left = 0;
+            send(cabin_, cabin_fx_, report_.cabin, left, doppler * pitch);
+            send(cabin_r_, cabin_r_fx_, report_.cabin, right, doppler * pitch);
+        } else {
+            send(cabin_, cabin_fx_, report_.cabin, at_body, doppler * pitch);
+        }
         const float flowing = !t.prologue && view == SoundView::InCarTarget && car.live && car.nitrous ? 1.0f : 0.0f;
         send(nitrous_, nitrous_fx_, ease(nitrous_, g_body * flowing), at_body, 1.0f);
     }
@@ -582,7 +599,7 @@ void CarSound::stop_loops() {
         if (l.id) effects_->note_off(l.id);
         l = Loop{};
     };
-    off(turbine_), off(whine_), off(cabin_), off(nitrous_);
+    off(turbine_), off(whine_), off(cabin_), off(cabin_r_), off(nitrous_);
     for (auto& wheel : wheels_)
         for (Loop& l : wheel) off(l);
 }

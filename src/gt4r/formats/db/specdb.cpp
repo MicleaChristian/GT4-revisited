@@ -229,6 +229,11 @@ SpecDb::SpecDb(Reader read, const Lister& list, std::string language) : read_(st
     prologue_ = prologue::is_prologue_folder(folder_);
     for (const std::string& name : list(folder_))
         if (name.size() > 4 && name.compare(name.size() - 4, 4, ".dbt") == 0) names_.push_back(name.substr(0, name.size() - 4));
+    // A set without the language's name tables (Gran Turismo 4 Spec II has American, German and Japanese only) is read in
+    // American.
+    if (!names_.empty() && std::find(names_.begin(), names_.end(), "CAR_NAME_" + language_) == names_.end() &&
+        std::find(names_.begin(), names_.end(), "CAR_NAME_american") != names_.end())
+        language_ = "american";
 }
 
 SpecDb::~SpecDb() = default;
@@ -481,7 +486,7 @@ std::vector<CarEntry> SpecDb::cars() {
                 const u32 group = rd32(row, 0);
                 size_t first = 0;
                 c.paints = u32(paints->rows(group, first));
-                if (const std::string* pl = paint_labels->label(group)) c.model = pl->substr(0, pl->rfind('_'));
+                if (const std::string* pl = paint_labels->label(group)) c.model = paint_model(*pl);
             }
         out.push_back(std::move(c));
     }

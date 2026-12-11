@@ -348,7 +348,7 @@ std::string paint_set(db::SpecDb* db, const std::string& car) {
     if (l.size() < 4) return {};
     const std::string* label = rows->label(rd32(l, 0));
     if (!label) return {};
-    return label->substr(0, label->rfind('_'));
+    return db::paint_model(*label);
 }
 
 // The sequences the free run's conductor runs (DynamicsConductorFreeRun: the arcade's time trial, the free run, Gran Turismo
@@ -929,6 +929,27 @@ public:
             LOG_INFO("Drive: the test's section %d: from %.1f m to the goal at %.1f m", setup.rules.section, double(world_->start_race().section_start),
                      double(world_->start_race().goal));
         customs_ = setup.custom_cameras;
+        // Gran Turismo 4 Spec II's views (its settings page and boot, the game's options "spec2_cam_*"): the bonnet, the
+        // driver's seat, a GT3 chase view and the roof, after the player's own. ❓ Their places are ours (the custom cameras'
+        // mounts and defaults), not read from Spec II's plugin.
+        {
+            using CC = gt3r::race::CustomCamera;
+            const auto on = [&](const char* key) {
+                const auto it = setup.options.find(key);
+                const s32* v = it == setup.options.end() ? nullptr : std::get_if<s32>(&it->second);
+                return v && *v != 0;
+            };
+            const auto add = [&](int id, const char* name, CC::Mount mount, CC::OwnCar car, bool mirror) {
+                CC c;
+                c.id = id, c.name = name, c.mount = mount, c.car = car, c.mirror = mirror;
+                if (mount != CC::Mount::Follow) c.offset = {0, 0, 0}, c.incar_hud = true;
+                customs_.push_back(c);
+            };
+            if (on("spec2_cam_bonnet")) add(9001, "Bonnet", CC::Mount::Hood, CC::OwnCar::Shown, false);
+            if (on("spec2_cam_interior")) add(9002, "Interior", CC::Mount::Incar, CC::OwnCar::Hidden, true);
+            if (on("spec2_cam_gt3")) add(9003, "GT3", CC::Mount::Follow, CC::OwnCar::Shown, false);
+            if (on("spec2_cam_roof")) add(9004, "Roof", CC::Mount::Roof, CC::OwnCar::Shown, false);
+        }
         mount_ = gt3_road_ ? race::DriveCamera::prologue_view(setup.view) : setup.view;
         if (race::DriveCamera::custom(mount_) && !custom()) mount_ = race::DriveCamera::kInCar; // (a camera since deleted or disabled)
         load_driving_line(app);

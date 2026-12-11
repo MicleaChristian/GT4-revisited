@@ -989,6 +989,28 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
     field(g, "username", &s->username), field(g, "password", &s->password), field(g, "last_entry_name", &s->last_entry_name);
     g.property("withdrawn", [s] { return number(s->withdrawn); }, [s](const Value& v) { s->withdrawn = v.truthy(); });
     g.property("withdrawnGT4p", [s] { return number(s->withdrawn_gt4p); }, [s](const Value& v) { s->withdrawn_gt4p = v.truthy(); });
+    // Gran Turismo 4 Spec II (GT4 Online's program): a GT4 game taken over, as the GT3 and Prologue ones (never here).
+    g.property("withdrawnGT4", [s] { return number(s->options.count("spec2_withdrawn_gt4") ? 1 : 0); },
+               [s](const Value& v) { if (v.truthy()) s->options["spec2_withdrawn_gt4"] = s32(1); else s->options.erase("spec2_withdrawn_gt4"); });
+    // Spec II's plugin settings (its SpecIISettingRoot and boot): kept with the options ("spec2_*"), read by the race.
+    // toggle*Cam(1) turns a view on, toggle*Cam() off; toggleGaugeMode(mode), setTransmissionVolume(volume),
+    // toggleTriggerSensitivity(value).
+    for (const auto& [native, key] : {std::pair{"toggleBonnetCam", "spec2_cam_bonnet"}, {"toggleInteriorCam", "spec2_cam_interior"},
+                                      {"toggleGT3Cam", "spec2_cam_gt3"}, {"toggleRoofCam", "spec2_cam_roof"}}) {
+        const std::string k = key;
+        g.method(native, [s, k](Vm&, const Value&, Args a) {
+            s->options[k] = s32(!a.empty() && a[0].truthy() ? 1 : 0);
+            return Value{};
+        });
+    }
+    for (const auto& [native, key] : {std::pair{"toggleGaugeMode", "spec2_gauge_mode"}, {"setTransmissionVolume", "spec2_transmission_volume"},
+                                      {"toggleTriggerSensitivity", "spec2_trigger_sensitivity"}}) {
+        const std::string k = key;
+        g.method(native, [s, k](Vm&, const Value&, Args a) {
+            s->options[k] = s32(a.empty() ? 0 : value_int(a[0]));
+            return Value{};
+        });
+    }
     field(g, "met_type", &s->met_type);
     // A championship left in the middle.
     g.method("isSuspended", [s, self = this](Vm&, const Value&, Args) {
@@ -1740,6 +1762,12 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     {
         auto cls = make_class(menu, "MSystem");
         static_fn(*cls, "GetRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
+        // GT4 Online's (Gran Turismo 4 Spec II's boot: PAL by "SCES"): the disc's serial, "SCUS-97436", from the card product.
+        static_fn(*cls, "GetProductCode", [r](Vm&, const Value&, Args) {
+            const std::string p = r->config().product;
+            return text(p.size() > 2 ? p.substr(2) : std::string("SCUS-97328"));
+        });
+        static_fn(*cls, "CanSave", [](Vm&, const Value&, Args) { return Value::integer(1); });
         // The Simplified Chinese program only (0x1AC5D8 in SCCS-60002): the music's region, a text of its own that is "cn" too.
         static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
         static_fn(*cls, "GetLanguage", [r](Vm&, const Value&, Args) { return text(r->language()); });

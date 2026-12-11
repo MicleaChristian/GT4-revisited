@@ -69,6 +69,14 @@ struct Strings {
     }
 };
 
+// A car's model (its files car/lod/<model>, car/menu/<model>) from the label of its paint group (VARIATION<language>):
+// "isuz0001_0" -> "isuz0001". A label with no short paint suffix is the model itself (Gran Turismo 4 Spec II's
+// "fpv_0003", whose model has an underscore of its own).
+inline std::string paint_model(const std::string& paint_label) {
+    const size_t u = paint_label.rfind('_');
+    return u != std::string::npos && paint_label.size() - u - 1 <= 2 ? paint_label.substr(0, u) : paint_label;
+}
+
 // A car as the car list needs it.
 struct CarEntry {
     u32 id = 0;

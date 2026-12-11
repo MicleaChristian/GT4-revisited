@@ -5,6 +5,7 @@
 #include "base/ee_float.h"
 
 #include <algorithm>
+#include <typeinfo>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -382,6 +383,17 @@ std::shared_ptr<Reference> string_method(const Value& self, const std::string& n
     using V = const Value&;
     if (name == "size") return std::make_shared<Variable>(Value::integer(s32(self.as_string().size())));
     if (name == "value") return std::make_shared<Variable>(self);
+    // (GT4 Online's: Gran Turismo 4 Spec II's boot and configuration scripts)
+    if (name == "beginWith" || name == "endWith") {
+        const bool begin = name == "beginWith";
+        return method(begin ? "beginWith" : "endWith", self, [begin](Vm&, V s, Args a) {
+            if (a.empty()) return Value::integer(0);
+            const std::string& t = s.as_string();
+            const std::string w = a[0].to_string();
+            if (w.size() > t.size()) return Value::integer(0);
+            return Value::integer(begin ? t.compare(0, w.size(), w) == 0 : t.compare(t.size() - w.size(), w.size(), w) == 0);
+        });
+    }
     if (name == "at") // a character's code
         return method("at", self, [](Vm&, V s, Args a) {
             const s32 i = int_arg(a, 0);
@@ -991,6 +1003,19 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
         for (Value& x : v) x = deref(*this, std::move(x));
         return v;
     };
+    // EVAL: the reference on top of the stack as its value (also the second half of version 7's ATTRIBUTE_EVAL and
+    // VARIABLE_EVAL).
+    auto eval_top = [&] {
+        if (st.empty()) fail(f, pc, "the value stack is empty");
+        if (st.back().kind == Kind::Reference) {
+            f.evaluated = std::static_pointer_cast<Reference>(st.back().p), f.evaluated_at = pc;
+            // A variable that holds a pointer gives the pointer (`*result = 1` assigns
+            // through it); everything else its value.
+            const auto cell = std::dynamic_pointer_cast<Variable>(st.back().p);
+            if (cell && cell->value.kind == Kind::Reference && dynamic_cast<Pointer*>(cell->value.p.get())) st.back() = cell->value;
+            else st.back() = deref(*this, std::move(st.back()));
+        }
+    };
     try {
         for (; pc < code.size(); ++pc) {
             const Instruction& in = code[pc];
@@ -1010,26 +1035,23 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
             case Op::NilConst:
                 st.emplace_back();
                 break;
-            case Op::VariablePush: {
+            case Op::SourceFile:
+                break;
+            case Op::VariablePush: case Op::VariableEval: {
                 if (in.value >= f.slots.size()) f.slots.resize(in.value + 1);
                 std::shared_ptr<Reference>& slot = f.slots[in.value];
                 // One name: a variable of this block. A path: a name in reach, found once.
+                // (Version 7's `self`: the object a method was called on; version 5 has no such name.)
+                if (!slot && in.symbols.size() == 1 && in.symbols[0] == "self" && f.self.kind != Kind::Nil) slot = std::make_shared<Variable>(f.self);
                 if (!slot) slot = in.symbols.size() < 2 ? std::make_shared<Variable>() : resolve(f, in.symbols);
                 st.push_back(reference(slot));
+                if (in.op == Op::VariableEval) eval_top();
                 break;
             }
             case Op::Eval:
-                if (st.empty()) fail(f, pc, "the value stack is empty");
-                if (st.back().kind == Kind::Reference) {
-                    f.evaluated = std::static_pointer_cast<Reference>(st.back().p), f.evaluated_at = pc;
-                    // A variable that holds a pointer gives the pointer (`*result = 1` assigns
-                    // through it); everything else its value.
-                    const auto cell = std::dynamic_pointer_cast<Variable>(st.back().p);
-                    if (cell && cell->value.kind == Kind::Reference && dynamic_cast<Pointer*>(cell->value.p.get())) st.back() = cell->value;
-                    else st.back() = deref(*this, std::move(st.back()));
-                }
+                eval_top();
                 break;
-            case Op::AttributePush: {
+            case Op::AttributePush: case Op::AttributeEval: {
                 // `x.value` of a number or a string is the variable it was just read from
                 // (`count.value = 3` assigns `count`: in the program a number is an object and
                 // `value` what it holds).
@@ -1037,6 +1059,7 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
                     const Kind k = st.back().kind;
                     if (k == Kind::Nil || k == Kind::Int || k == Kind::Float || k == Kind::String) {
                         st.back() = reference(f.evaluated);
+                        if (in.op == Op::AttributeEval) eval_top();
                         break;
                     }
                 }
@@ -1045,6 +1068,7 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
                 if (!r) r = member(of, in.text);
                 if (!r) fail(f, pc, "no \"" + in.text + "\" in " + of.to_string());
                 st.push_back(reference(std::move(r)));
+                if (in.op == Op::AttributeEval) eval_top();
                 break;
             }
             case Op::Assign: {
@@ -1065,7 +1089,9 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
                 for (u32 i = 0; i < in.value; ++i) {
                     const Value& to = st[st.size() - in.value + i];
                     if (to.kind != Kind::Reference) fail(f, pc, "assignment to a value");
-                    Value item = items ? (i < items->size() ? (*items)[i] : Value{}) : is_stub(v) ? v : Value{};
+                    // A value that is no list fills the first name, the others nil: Gran Turismo 4 Spec II's showroom takes
+                    // `[res, debug_free] = BuyCarDialog.open(...)`, whose function gives `result` alone.
+                    Value item = items ? (i < items->size() ? (*items)[i] : Value{}) : is_stub(v) ? v : i == 0 ? v : Value{};
                     static_cast<Reference*>(to.p.get())->set(*this, item);
                 }
                 st.resize(st.size() - in.value);
@@ -1312,10 +1338,30 @@ Value Vm::binary(const std::string& op, const Value& a, const Value& b) {
             e->array = std::static_pointer_cast<Array>(a.p), e->index = b.i;
             return reference(std::move(e));
         }
+        // An array indexed by a string of digits takes its number: Gran Turismo 4 Spec II's name entry finds a key's letter as
+        // KEYBOARD_LETTERS[state][parts[0]][parts[1]], the parts split from the key's name "key_<row>_<column>".
+        if (a.kind == Kind::Array && b.kind == Kind::String) {
+            const std::string& t = b.as_string();
+            if (!t.empty() && t.size() <= 9 && std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+                auto e = std::make_shared<Element>();
+                e->array = std::static_pointer_cast<Array>(a.p), e->index = s32(std::stol(t));
+                return reference(std::move(e));
+            }
+        }
         if (a.kind == Kind::String && b.kind == Kind::Int) {
             const std::string& s = a.as_string();
             if (b.i < 0 || size_t(b.i) >= s.size()) throw ScriptError("index outside a string");
             return Value::string(s.substr(size_t(b.i), 1));
+        }
+        // A script module asked for a name it does not have: nil, as the program gives (Gran Turismo 4 Spec II's
+        // DiscountData["discount_week" + week] for a week with no discount). The program's own modules keep their stand-ins.
+        // (A nil name likewise: NationData[tuner] when that week has none.)
+        if (a.kind == Kind::Module && (b.kind == Kind::String || b.is_nil())) {
+            auto* m = static_cast<Module*>(a.p.get());
+            // (a module of the scripts' own, not a page or widget: those find their children in element())
+            if (typeid(*m) == typeid(Module) && !m->stubbed && !m->native_class() &&
+                (b.is_nil() || (!m->find(b.as_string()) && !builtin_member(a, b.as_string()))))
+                return reference(std::make_shared<Variable>());
         }
         if (a.p && b.kind == Kind::String) // a member by name: page["open"], Root["Grid1"]
             if (std::shared_ptr<Reference> r = a.kind == Kind::Module ? a.p->element(*this, a, b.as_string()) : member(a, b.as_string())) return reference(std::move(r));

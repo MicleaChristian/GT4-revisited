@@ -1,5 +1,7 @@
 #include "gt4r/menu/layout.h"
 
+#include "base/log.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -90,8 +92,12 @@ Property read_property(Lexer& lx, std::string name, int depth) {
             if (p.items.size() + p.widgets.size() > kMaxItems) throw FormatError("layout: too many items");
         }
         lx.next();
-        if (size_t(std::strtoul(n.text.c_str(), nullptr, 10)) != p.items.size() + p.widgets.size())
-            throw FormatError("layout: a list's count does not match its items");
+        // The items as written count, not the number before them: Gran Turismo 4 Spec II's hand-edited layouts (boot,
+        // gtmode, arcade, option, setting, quick-license) give counts that do not match, and its game reads them.
+        if (const size_t said = size_t(std::strtoul(n.text.c_str(), nullptr, 10)); said != p.items.size() + p.widgets.size()) {
+            static int told = 0;
+            if (told++ < 16) LOG_WARN("layout: %s [%zu] has %zu items", p.name.c_str(), said, p.items.size() + p.widgets.size());
+        }
         return p;
     }
     const Token type = lx.next();
@@ -182,6 +188,44 @@ void clip_select_bars(Widget& w, bool in_scroll_box) {
         for (Widget& c : p.widgets) clip_select_bars(c, w.type == "ScrollBox");
 }
 
+// GT4 Online's packing (Gran Turismo 4 Spec II's layouts) in the retail game's terms, as the boxes read them (packing.cpp).
+// Measured by pairing each Spec II widget with the same widget in v2.00's files:
+//   packable (1 unless 0)          -> packing
+//   the geometry's size            -> minimum_width / minimum_height (GT4 Online keeps no minimum)
+//   pack_type_x/y 1 / 4            -> pack_expand_x/y / and pack_fill_x/y (2 and 3 place the widget only)
+//   pack_side 3 (the end)          -> pack_reverse
+//   pack_allocate_h                -> pack_allocate_y
+//   pack_pad_*                     (room around a child: read by the line boxes, packing.cpp)
+//   inner_pad_left/right/top/bottom -> pad_left/right/top/bottom
+// pack_children 0 (a box that places none of its children) is read by the boxes themselves.
+void adopt_online_packing(Widget& w) {
+    auto set = [&w](const char* name, const std::string& value) {
+        if (w.find(name)) return;
+        Property p;
+        p.name = name, p.type = "digit", p.values = {value};
+        w.properties.push_back(std::move(p));
+    };
+    const bool packs = w.number("packable", 1) != 0;
+    set("packing", packs ? "1" : "0");
+    if (packs)
+        if (const std::optional<Rect> g = w.rect("geometry")) {
+            set("minimum_width", std::to_string(int(g->w)));
+            set("minimum_height", std::to_string(int(g->h)));
+        }
+    for (const char axis : {'x', 'y'}) {
+        const int type = int(w.number(std::string("pack_type_") + axis));
+        if (type == 1 || type == 4) set(axis == 'x' ? "pack_expand_x" : "pack_expand_y", "1");
+        if (type == 4) set(axis == 'x' ? "pack_fill_x" : "pack_fill_y", "1");
+    }
+    if (int(w.number("pack_side")) == 3) set("pack_reverse", "1");
+    // pack_allocate_h: the height's (a title bar filling its VBox's width keeps its own height with 0)
+    if (const Property* p = w.find("pack_allocate_h"); p && !p->values.empty()) set("pack_allocate_y", p->values[0]);
+    for (const char* side : {"left", "right", "top", "bottom"})
+        if (const Property* p = w.find(std::string("inner_pad_") + side); p && !p->values.empty()) set((std::string("pad_") + side).c_str(), p->values[0]);
+    for (Property& p : w.properties)
+        for (Widget& c : p.widgets) adopt_online_packing(c);
+}
+
 } // namespace
 
 Widget parse_layout(std::string_view text) {
@@ -193,6 +237,11 @@ Widget parse_layout(std::string_view text) {
     Widget w = read_widget(lx, type.text, 0);
     if (lx.next().kind != Token::End) throw FormatError("layout: text after the widget");
     if (text.find("cond_active") != std::string_view::npos && text.find("visible_condition") == std::string_view::npos) clip_select_bars(w, false);
+    // (GT4 Online's files: no retail `packing` anywhere, its own names instead)
+    if (text.find("packing digit") == std::string_view::npos &&
+        (text.find("packable") != std::string_view::npos || text.find("pack_type_") != std::string_view::npos ||
+         text.find("inner_pad_") != std::string_view::npos || text.find("pack_children") != std::string_view::npos))
+        adopt_online_packing(w);
     return w;
 }
 

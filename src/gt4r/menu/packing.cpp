@@ -29,13 +29,17 @@ BoxKind kind_of(const LiveWidget& w) {
 }
 
 bool packing(const LiveWidget& w) { return w.data.number("packing") != 0; }
-bool takes_part(const LiveWidget& box, const LiveWidget& c) { return !is_face(c) && c.visible() && packing(box) == packing(c); }
+// (GT4 Online's `pack_children 0`, Gran Turismo 4 Spec II's layouts: a box that places none of its children)
+bool takes_part(const LiveWidget& box, const LiveWidget& c) {
+    return !is_face(c) && c.visible() && packing(box) == packing(c) && (!box.data.has("pack_children") || box.data.number("pack_children") != 0);
+}
 float num(const LiveWidget& w, const char* name, float fallback = 0) { return w.data.has(name) ? w.data.number(name) : fallback; }
 bool flag(const LiveWidget& w, const char* a, const char* b) { return num(w, a) != 0 || num(w, b) != 0; }
 
 struct Box {
     float x = 0, y = 0, w = 0, h = 0;
 };
+
 // A widget's rectangle; without one, the prototype's size (the disc's
 // script/Prototypes.mwidget: a page 640 x 480, a window 128 x 128).
 Box rect_of(const LiveWidget& w) {
@@ -77,6 +81,11 @@ struct Pads {
 Pads pads_of(const LiveWidget& w) {
     const float bw = num(w, "border_width"), bh = num(w, "border_height");
     return {num(w, "pad_left", bw), num(w, "pad_right", bw), num(w, "pad_top", bh), num(w, "pad_bottom", bh)};
+}
+// GT4 Online's `pack_pad_*` (Gran Turismo 4 Spec II's layouts): room kept around a child in its line box. Retail files have
+// none.
+Pads margins_of(const LiveWidget& c) {
+    return {num(c, "pack_pad_left"), num(c, "pack_pad_right"), num(c, "pack_pad_top"), num(c, "pack_pad_bottom")};
 }
 
 struct Packer {
@@ -121,8 +130,9 @@ struct Packer {
             for (const auto& c : w.children) {
                 if (!takes_part(w, *c)) continue;
                 const Box a = asked(*c);
+                const Pads m = margins_of(*c);
                 if (li.count) along += num(w, "spacing");
-                along += across ? a.w : a.h, side = std::max(side, across ? a.h : a.w);
+                along += across ? a.w + m.l + m.r : a.h + m.t + m.b, side = std::max(side, across ? a.h + m.t + m.b : a.w + m.l + m.r);
                 li.expanding += across ? flag(*c, "pack_expand_x", "x_expand") : flag(*c, "pack_expand_y", "y_expand");
                 ++li.count;
             }
@@ -193,20 +203,23 @@ struct Packer {
                 to_request(c);
                 if (takes_part(w, c)) {
                     const Box cb = rect_of(c);
-                    float cm = across ? cb.w : cb.h, cc = across ? cb.h : cb.w, om = 0, oc = 0;
-                    float slot = cm;
+                    const Pads m = margins_of(c);
+                    const float ms = across ? m.l : m.t, me = across ? m.r : m.b, mcs = across ? m.t : m.l, mce = across ? m.b : m.r;
+                    float cm = across ? cb.w : cb.h, cc = across ? cb.h : cb.w, om = ms, oc = mcs;
+                    float slot = cm + ms + me;
+                    const float cross_room = room - mcs - mce;
                     const bool ex_along = across ? flag(c, "pack_expand_x", "x_expand") : flag(c, "pack_expand_y", "y_expand");
                     const bool fill_along = across ? flag(c, "pack_fill_x", "x_fill") : flag(c, "pack_fill_y", "y_fill");
                     const bool ex_cross = across ? flag(c, "pack_expand_y", "y_expand") : flag(c, "pack_expand_x", "x_expand");
                     const bool fill_cross = across ? flag(c, "pack_fill_y", "y_fill") : flag(c, "pack_fill_x", "x_fill");
                     if (ex_along) {
-                        slot = cm + extra;
+                        slot += extra;
                         if (fill_along) cm += extra;
-                        else om = extra * 0.5f;
+                        else om += extra * 0.5f;
                     }
                     if (ex_cross) {
-                        if (fill_cross) cc = room;
-                        else oc = (room - cc) * 0.5f;
+                        if (fill_cross) cc = cross_room;
+                        else oc += (cross_room - cc) * 0.5f;
                     }
                     float pos;
                     if (num(c, "pack_end") != 0 || num(c, "pack_reverse") != 0) pos = back - slot + om, back -= slot + gap;

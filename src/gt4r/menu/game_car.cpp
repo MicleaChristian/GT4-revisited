@@ -373,7 +373,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->property("short_name", [name_at] { return text(name_at(8)); });
     car->property("short_name_no_year", [name_at] {
         std::string s = name_at(8);
-        const size_t q = s.rfind('`');
+        const size_t q = s.find_last_of("`'"); // (Gran Turismo 4 Spec II's names mark the year with an apostrophe)
         if (q != std::string::npos && q + 2 < s.size() + 0 && std::isdigit(u8(s[q + 1])) && std::isdigit(u8(s[q + 2]))) {
             s.erase(q);
             while (!s.empty() && s.back() == ' ') s.pop_back();
@@ -476,6 +476,10 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     });
     // getCurrentPower (0x1412A8): the power x 100 (+0x178) / 100 (0x1465D8) + 0.5, truncated.
     car->method("getCurrentPower", [c](Vm&, const Value&, Args) {
+        return number(gt3r::ee::to_int(gt3r::ee::int_to_f(s32(c->power100)) / sim::F(100.0f) + sim::F(0.5f)));
+    });
+    // getCurrentPowerUnitPS: Gran Turismo 4 Spec II's (GT4 Online's) name for the same, the power in PS whatever the unit.
+    car->method("getCurrentPowerUnitPS", [c](Vm&, const Value&, Args) {
         return number(gt3r::ee::to_int(gt3r::ee::int_to_f(s32(c->power100)) / sim::F(100.0f) + sim::F(0.5f)));
     });
     car->method("getCurrentWeight", [c](Vm&, const Value&, Args) { return number(c->weight); });

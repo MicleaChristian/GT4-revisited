@@ -42,6 +42,12 @@ struct DiscInfo {
     std::string product;
     // The menus' language it starts in ("US", "GB", "JP", "KR", "CN", "TW"; Europe's player chooses one at every start).
     std::string language = "US";
+    // The program file: "CORE.GT4" (packed), or the boot file named by SYSTEM.CNF when the disc has no CORE.GT4 and
+    // boots a plain ELF (Gran Turismo 4 Spec II, a build of the GT4 Online Public Beta SCUS-97436).
+    std::string program_file = "CORE.GT4";
+    bool plain_program = false; // program_file is an ELF, not CORE.GT4
+    // Gran Turismo 4 Spec II (SCUS-97436 with GT4.VOL, no CORE.GT4): docs/SPEC2.md.
+    bool spec2 = false;
 };
 
 // One of the disc's volumes (GT4.VOL, GT4L1.VOL).
@@ -66,7 +72,8 @@ public:
     const std::vector<VolumeInfo>& volumes() const { return volumes_; }
     // A file by its path; null when the disc has none.
     const ImageFile* file(const std::string& path) const;
-    // The disc's packed game program (CORE.GT4). Reference data: the engine never executes it.
+    // The disc's packed game program (CORE.GT4), or its boot ELF on a disc without one. Reference data: the engine never
+    // executes it.
     Bytes read_program();
     // The same unpacked: worked out once, at the first call or by prepare_program()'s thread. Throws as decoding does.
     std::shared_ptr<const gt3r::CoreImage> program_image();

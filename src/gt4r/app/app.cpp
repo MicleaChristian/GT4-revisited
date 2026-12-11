@@ -126,6 +126,8 @@ bool started_by_launcher() { return launcher_flag(SDL_getenv("RECOMPLAUNCHER"));
 
 #if defined(__SWITCH__)
 void nx_fs_probe(const std::string& dir); // (switch_platform.cpp)
+void nx_applet_setup();
+bool nx_applet_pump();
 #endif
 
 #if defined(__SWITCH__)
@@ -270,6 +272,7 @@ bool App::init(int argc, char** argv) {
     LOG_INFO("%s %s (engine %s); user data: %s", kAppName, GT4R_VERSION, GT3R_VERSION, data_dir_.c_str());
 #if defined(__SWITCH__)
     nx_fs_probe(data_dir_);
+    nx_applet_setup();
 #endif
     load_settings();
     if (mobile) video_.fullscreen = true; // (phones and tablets: the whole screen, without the system's bars)
@@ -731,6 +734,9 @@ gt3r::PadState App::scripted_keys() {
 }
 
 SDL_AppResult App::iterate() {
+#if defined(__SWITCH__)
+    if (!nx_applet_pump()) return SDL_APP_SUCCESS; // (the system's HOME and power buttons, and its request to end)
+#endif
 #if GT3R_XR
     if (const std::optional<SDL_AppResult> r = xr_begin_frame()) return *r; // (the headset's frame: app_xr.cpp)
 #endif
