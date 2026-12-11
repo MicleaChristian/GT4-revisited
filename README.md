@@ -50,7 +50,7 @@ Then:
 1. Download `gt4r.nro` from the [latest release](../../releases/latest). It is the only file
    the port needs.
 2. On the SD card, make the folder `switch/gt4r/`.
-3. Copy `gt4r.nro` and your disc image into that folder.
+3. Copy `gt4r.nro` and your disc image into that folder. if your sd card is fat32 you can transfer the iso through DBI
 4. On the Switch, hold **R** while starting any installed game: the Homebrew Menu opens with
    the game's full memory. Start **GT4 Revisited** there.
 
