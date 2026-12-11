@@ -909,7 +909,9 @@ static SDL_GPUGraphicsPipeline *DEKO_CreateGraphicsPipeline(SDL_GPURenderer *dri
     dkMultisampleStateDefaults(&pipeline->multisample);
     pipeline->multisample.mode = pipeline->multisample.rasterizerMode = DEKO_MsMode(info->multisample_state.sample_count);
     pipeline->multisample.alphaToCoverageEnable = info->multisample_state.enable_alpha_to_coverage;
-    pipeline->sample_mask = info->multisample_state.enable_mask ? info->multisample_state.sample_mask : 0xFFFFFFFFu;
+    /* The GPU takes 16 bits a word here: a wider mask is a method error on the
+       console (emulators accept it), and the queue stops at the first draw. */
+    pipeline->sample_mask = (info->multisample_state.enable_mask ? info->multisample_state.sample_mask : 0xFFFFu) & 0xFFFFu;
 
     dkColorStateDefaults(&pipeline->color);
     dkColorWriteStateDefaults(&pipeline->color_write);
