@@ -8,7 +8,7 @@ differently and how it is built and tested.
 
 | | On the Switch |
 | --- | --- |
-| Drawing | Two renderers, chosen in Settings or with `[video] gpu` ([The renderers](#the-renderers)): the engine's OpenGL ES 3.0 one on Mesa's nouveau driver (`gles`, the default), or SDL_GPU on deko3d (`deko3d`). |
+| Drawing | SDL_GPU on deko3d, always ([The renderers](#the-renderers)); the engine's OpenGL ES 3.0 renderer on Mesa's nouveau driver only when deko3d does not start. |
 | Window | Always the whole screen: 1280x720 handheld, the dock's resolution docked. |
 | Defaults | For the frame rate: no anti-aliasing, dynamic resolution on, and the original's quality everywhere (car detail, reflections, the race models' own wheels); the menus' cars stay at the 3D resolution. Settings changes them. |
 | Data folder | The folder the `.nro` is in (`config.ini`, saves, `gt4r.log`, `mods`, `music`). |
@@ -28,16 +28,15 @@ discs other than `SCUS-97328` v2.00.
 
 ## The renderers
 
-Settings, Video, *3D renderer* has two choices on the Switch, taken at the next start;
-`config.ini` holds the same as `[video] gpu`:
+The game draws with the engine's main renderer, SDL_GPU, on
+[deko3d](https://github.com/devkitPro/deko3d), devkitPro's graphics library for the Switch's GPU;
+the 2D pages are SDL's GPU renderer on the same device. There is no choice: Settings has no
+*3D renderer* row on the Switch, and `[video] gpu` is not read there (but `off`, the 2D pages
+only).
 
-| `gpu =` | Draws with |
-| --- | --- |
-| `gles` (the default, and any other word) | The engine's OpenGL ES 3.0 renderer (`render/gpu_gles.*`), on Mesa's nouveau driver. |
-| `deko3d` | The engine's main renderer, SDL_GPU, on [deko3d](https://github.com/devkitPro/deko3d), devkitPro's graphics library for the Switch's GPU. The 2D pages are SDL's GPU renderer on the same device. |
-
-When deko3d does not start, the game says why in `gt4r.log` and draws with OpenGL ES. Settings'
-*Graphics driver* row names the one in use.
+The engine's OpenGL ES 3.0 renderer (`render/gpu_gles.*`, on Mesa's nouveau driver) is still in
+the build: when deko3d does not start, the game says why in `gt4r.log` and draws with it.
+Settings' *Graphics driver* row names the one in use.
 
 Both sticks pressed in together show or hide the frame rate counter anywhere, a race included
 (the same as Settings' *Frame rate counter* row, and kept as it is).
@@ -49,7 +48,7 @@ deko3d is not a renderer SDL has: `switch/sdl` adds it to devkitPro's port.
   there: compute, storage textures and buffers, indirect draws (the game uses none).
 - `switch/sdl/sdl-switch.patch`: SDL's own files. A window made without `SDL_WINDOW_OPENGL` has
   no EGL surface (the console's one native window takes OpenGL ES's pictures or deko3d's, not
-  both, which is why the choice needs a restart); the build has the driver; SDL's GPU 2D renderer
+  both); the build has the driver; SDL's GPU 2D renderer
   takes deko3d's shaders.
 - Shaders: deko3d takes DKSH modules, which devkitPro's `uam` makes from GLSL 4.60.
   `switch/compile_shaders.py` makes them all, and they are committed, so a build needs no `uam`:

@@ -64,9 +64,11 @@ target_link_libraries(gt4r PRIVATE -Wl,--start-group EGL GLESv2 glapi drm_nouvea
 set(GT4R_SWITCH_AUTHOR "GT4 Revisited contributors" CACHE STRING "Author shown in the Homebrew Menu")
 find_program(GT4R_NACPTOOL nacptool HINTS $ENV{DEVKITPRO}/tools/bin /opt/devkitpro/tools/bin REQUIRED)
 find_program(GT4R_ELF2NRO elf2nro HINTS $ENV{DEVKITPRO}/tools/bin /opt/devkitpro/tools/bin REQUIRED)
+# (the icon the home menu shows: a 256x256 JPEG; GT4R_SWITCH_ICON for one of your own)
+set(GT4R_SWITCH_ICON "${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg" CACHE FILEPATH "The NRO's icon, a 256x256 JPEG")
 set(_nro_icon)
-if(EXISTS ${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
-  set(_nro_icon --icon=${CMAKE_SOURCE_DIR}/packaging/switch_icon.jpg)
+if(EXISTS ${GT4R_SWITCH_ICON})
+  set(_nro_icon --icon=${GT4R_SWITCH_ICON})
 endif()
 add_custom_command(TARGET gt4r POST_BUILD
   COMMAND ${GT4R_NACPTOOL} --create "GT4 Revisited" "${GT4R_SWITCH_AUTHOR}" "${GT4R_SWITCH_VERSION}" ${CMAKE_BINARY_DIR}/gt4r.nacp

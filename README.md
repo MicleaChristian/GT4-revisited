@@ -21,9 +21,8 @@ problems" and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 What is different on the Switch is in [docs/SWITCH.md](docs/SWITCH.md). In short:
 
-- Drawing is OpenGL ES 3 on Mesa, or deko3d, the Switch's own homebrew graphics library:
-  Settings, Video, *3D renderer* chooses, for the next start (the Switch has no Vulkan driver for
-  homebrew).
+- Drawing is deko3d, the Switch's own homebrew graphics library (the Switch has no Vulkan driver
+  for homebrew); OpenGL ES 3 on Mesa takes over only when deko3d does not start.
 - There are no file windows: files to bring in go in the `imports` folder, files the game writes
   out go to `exports`, and the disc image is found by itself.
 - The defaults favor the frame rate: no anti-aliasing and the original's quality everywhere.
