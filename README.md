@@ -1,5 +1,8 @@
 # GT4 Revisited for Nintendo Switch: Gran Turismo 4 as native Switch homebrew
 
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/W1A12BEHQ8)
+
 **Play Gran Turismo 4 on a Nintendo Switch at 60 frames a second, without an emulator.** This is
 a Nintendo Switch homebrew port (one `.nro` file, for Atmosphère's Homebrew Menu) of
 [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited), the native reimplementation of
