@@ -60,7 +60,7 @@ Good to know:
 
 - **Do not start it from the album.** The album gives homebrew too little memory, and the game
   closes.
-- **A FAT32 SD card cannot hold a file over 4 GB**, and a Gran Turismo 4 `.iso` is larger. Use an
+- **A FAT32 SD card cannot hold a file over 4 GB**, and a Gran Turismo 4 `.iso` is larger. Transfer the iso through dbi or use an
   exFAT card, or turn the image into a `.chd` on a computer
   (`chdman createdvd -i game.iso -o game.chd`, from MAME's tools), which is smaller and plays the
   same.
