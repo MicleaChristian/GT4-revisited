@@ -1,8 +1,11 @@
-# GT4 Revisited for Nintendo Switch
+# GT4 Revisited for Nintendo Switch: Gran Turismo 4 as native Switch homebrew
 
-A Nintendo Switch homebrew port of [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited),
-the reimplementation of Gran Turismo 4 for modern platforms. It contains no game code, data or
-assets: everything is read at runtime from your own disc image.
+**Play Gran Turismo 4 on a Nintendo Switch at 60 frames a second, without an emulator.** This is
+a Nintendo Switch homebrew port (one `.nro` file, for Atmosphère's Homebrew Menu) of
+[GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited), the native reimplementation of
+Gran Turismo 4 (PlayStation 2) for modern platforms. It is not a PS2 emulator and not a
+recompilation: the game's engine is written again and runs natively on the console. It contains
+no game code, data or assets: everything is read at runtime from your own disc image.
 
 This is a fork. The game, its engine and nearly every line of code here are the work of the
 GT4 Revisited and GT3 Revisited projects ([Credits](#credits)); this fork adds what the Switch
@@ -13,9 +16,11 @@ Nintendo.
 
 ## Status
 
-**It runs on a real console.** The title, the menus including Gran Turismo mode, and races,
-with saves written to the SD card. The frame rate drops at times in Gran Turismo mode's menus and
-in some races; no measurements have been taken yet. What the game itself still does differently
+**It runs on a real console at 60 frames a second.** The title, the menus including Gran Turismo
+mode, and races, with saves written to the SD card. Since version 1.1 the game draws with deko3d,
+and on the console it was tried on (a Switch at its stock clock, no overclock, disc `SCUS-97328`
+v2.00) the frame rate counter stays at 60 everywhere that was played; these are the counter's
+readings, not a frame time log. What the game itself still does differently
 from the original is the upstream project's list: [docs/PLAYING.md](docs/PLAYING.md) "Known
 problems" and [docs/ROADMAP.md](docs/ROADMAP.md).
 
