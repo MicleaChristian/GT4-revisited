@@ -43,6 +43,9 @@ public:
     const std::string& root() const { return root_; }
     // Whether films carry their alpha beside their colors (MMovieFace::expandAlpha).
     std::function<bool()> expand_alpha;
+    // Another disc's files that hold a movie this disc lacks (nullptr: none). Gran Turismo 4 Spec II ships without the
+    // course and car movies: they are played from a retail disc image the player also has.
+    std::function<gt3r::Vfs*(const std::string& path)> other_disc;
     // The film of that kind drawn last this picture: its time (seconds; nullopt: none), and what a
     // car standing in it reflects.
     std::optional<double> film_time() const { return film_time_; }

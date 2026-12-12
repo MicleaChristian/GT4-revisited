@@ -84,15 +84,17 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
         m->face = const_cast<menu::LiveWidget&>(face).weak_from_this();
         m->name = s.movie_name;
         const std::string path = menu::movie_path(root_, s.movie_name);
-        if (!vfs_.exists(path)) {
+        gt3r::Vfs* from = vfs_.exists(path) ? &vfs_ : nullptr;
+        if (!from && other_disc) from = other_disc(path); // (another disc image of the player's that has it)
+        if (!from) {
             LOG_WARN("Menu movie %s: not on the disc", path.c_str());
             m->failed = true;
         } else {
             try {
                 m->player.set_audio_device(device_);
                 const float volume = s.audio ? volume_ : 0.0f;
-                if (s.repeat) m->player.start_loop([this, path] { return gt4r::open_movie(vfs_, path); }, volume);
-                else m->player.start(gt4r::open_movie(vfs_, path), volume);
+                if (s.repeat) m->player.start_loop([from, path] { return gt4r::open_movie(*from, path); }, volume);
+                else m->player.start(gt4r::open_movie(*from, path), volume);
             } catch (const std::exception& e) {
                 LOG_WARN("Menu movie %s: %s", path.c_str(), e.what());
                 m->failed = true;

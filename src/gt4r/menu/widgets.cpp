@@ -353,6 +353,8 @@ void LiveWidget::set(const std::string& n, const Value& v) {
     if (n == "text" && v.is_nil()) set_property("text", Value::string({}));
 }
 
+extern thread_local bool packing_places; // (packing.cpp)
+
 void LiveWidget::set_property(const std::string& n, const Value& v) {
     if (n == "rotate_v" && is("ModelFace")) return set_property("model_rotate_v", v);
     if (const int i = rect_index(n); i >= 0) {
@@ -370,6 +372,12 @@ void LiveWidget::set_property(const std::string& n, const Value& v) {
         }
         Property& g = property(data, "geometry", "rectangle");
         g.values.resize(4, "0");
+        // GT4 Online's layouts (Gran Turismo 4 Spec II's) state no minimum: ours is the layout's size (layout.cpp), and the
+        // boxes give a widget that packs at least that every picture. A size set by a script or by the program's classes
+        // (adjustSize, a scroll window's updateGeometry) is the widget's from then on, so the minimum follows it: the
+        // arcade's makers' logos stay halved and their scroll window's space stays as large as what is in it.
+        if (i >= 2 && !packing_places && data.has("online_minimum"))
+            property(data, i == 2 ? "minimum_width" : "minimum_height", "digit").values = {number_text(v.as_float())};
         g.values[size_t(i)] = number_text(v.as_float());
         return;
     }

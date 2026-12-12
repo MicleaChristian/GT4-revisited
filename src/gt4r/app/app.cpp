@@ -521,6 +521,7 @@ std::string App::open_disc(const std::string& path) {
     sound_.reset();
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
+    movie_vfs_.reset(), movie_disc_.reset(), movie_disc_tried_ = false;
     db_.reset(), db_tried_ = false;
     disc_ = std::move(disc);
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
@@ -550,6 +551,39 @@ std::string App::open_disc(const std::string& path) {
     gt3r::platform::save_disc_record(config_, saved, {d.serial, d.version, "", d.digest, d.key, d.description, d.verified, d.modified});
     if (config_.serialize() != before) save_config();
     return {};
+}
+
+gt3r::Vfs* App::movie_vfs(const std::string& path) {
+    if (!movie_disc_tried_) {
+        movie_disc_tried_ = true;
+        const std::string open = config_.get("game", "disc").value_or("");
+        std::vector<std::string> images = recent_discs();
+        if (const size_t slash = open.find_last_of("/\\"); slash != std::string::npos) { // the images beside the open one
+            const std::string dir = open.substr(0, slash + 1);
+            for (const char* pattern : {"*.iso", "*.chd"}) {
+                int count = 0;
+                if (char** names = SDL_GlobDirectory(dir.c_str(), pattern, SDL_GLOB_CASEINSENSITIVE, &count)) {
+                    for (int i = 0; i < count; ++i) images.push_back(dir + names[i]);
+                    SDL_free(names);
+                }
+            }
+        }
+        std::vector<std::string> tried;
+        for (const std::string& image : images) {
+            if (image.empty() || image == open || std::find(tried.begin(), tried.end(), image) != tried.end()) continue;
+            tried.push_back(image);
+            try {
+                std::unique_ptr<Disc> disc = Disc::open(image);
+                auto vfs = std::make_unique<gt3r::Vfs>(&disc->volume());
+                if (!vfs->exists(path)) continue;
+                LOG_INFO("Menu movies this disc lacks are played from %s", image.c_str());
+                movie_disc_ = std::move(disc), movie_vfs_ = std::move(vfs);
+                break;
+            } catch (const std::exception&) { // (not a disc of the game's, or gone)
+            }
+        }
+    }
+    return movie_vfs_ && movie_vfs_->exists(path) ? movie_vfs_.get() : nullptr;
 }
 
 audio::AppSound* App::sound() {

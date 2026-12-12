@@ -125,3 +125,10 @@ If a Spec II menu option for one of these does nothing, that is expected for now
 - Script version 7: three new instructions, name lists on attributes, and `self` in methods.
 - A list looked up by digits ("2") uses them as a number. That is how the name entry finds a letter.
 - On the Switch, the system keyboard never opens; the game's own keyboard is the only one.
+- Menu layouts: GT4 Online's files state no minimum size, so a widget's minimum is its layout size. A size set later by a
+  script or by a widget class replaces that minimum (the arcade's makers' logos, a scroll window's space).
+- Skinned models (the GT Auto mechanic, the car wash cloth, drivers): Spec II stores their vertices as VIF unpacks, not
+  retail's groups. The weights are taken as n / 16.
+- Menu movies the disc lacks (Spec II ships only four: the course and car movies are gone) are played from another disc
+  image: the first of the recent discs and of the images in the open disc's folder that has the file. Put a retail
+  Gran Turismo 4 image beside the Spec II one to get them. Without one, the still from `course.ipic` shows.

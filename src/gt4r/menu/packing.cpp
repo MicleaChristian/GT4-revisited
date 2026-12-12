@@ -17,6 +17,8 @@ namespace gt4r::menu {
 
 using script::Value;
 
+thread_local bool packing_places = false; // (read by LiveWidget::set_property)
+
 namespace {
 
 enum class BoxKind { None, Line, Free, Grid };
@@ -51,8 +53,10 @@ Box rect_of(const LiveWidget& w) {
 void put(LiveWidget& w, const Box& b) {
     const std::optional<Rect> g = w.data.rect("geometry");
     if (g && g->x == b.x && g->y == b.y && g->w == b.w && g->h == b.h) return;
+    packing_places = true; // (the boxes' own placing leaves the widget's minimum as it is)
     w.set_property("x", Value::number(b.x)), w.set_property("y", Value::number(b.y));
     w.set_property("w", Value::number(b.w)), w.set_property("h", Value::number(b.h));
+    packing_places = false;
 }
 
 // A face follows its parent's size: its rectangle scales when the parent's changes (the

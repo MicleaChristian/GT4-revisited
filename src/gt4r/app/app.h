@@ -246,6 +246,9 @@ public:
 
     Disc* disc() { return disc_.get(); }
     gt3r::Vfs* vfs() { return vfs_.get(); }
+    // Another disc image's files that hold a menu movie the open disc lacks (Gran Turismo 4 Spec II has no course or car
+    // movies): the first of the recent discs and of the images beside the open one that has it; nullptr when none does.
+    gt3r::Vfs* movie_vfs(const std::string& path);
     // The next race's course, read and built while the menus are up.
     race::CourseAhead& course_ahead() { return course_ahead_; }
     // The open disc's car database, read on first use; null when the disc has none (Prologue's is
@@ -372,6 +375,9 @@ private:
     std::unique_ptr<gt3r::InputManager> input_;
     std::unique_ptr<gt3r::AudioEngine> audio_;
     std::unique_ptr<Disc> disc_;
+    std::unique_ptr<Disc> movie_disc_; // (movie_vfs)
+    std::unique_ptr<gt3r::Vfs> movie_vfs_;
+    bool movie_disc_tried_ = false;
     std::unique_ptr<gt3r::Vfs> vfs_;
     race::CourseAhead course_ahead_; // (reads vfs_, builds for gpu_: forgotten before either goes or changes)
     std::unique_ptr<db::SpecDb> db_;

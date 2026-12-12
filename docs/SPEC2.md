@@ -235,6 +235,16 @@ Done in code, not yet checked on the console:
 - **Layouts.** `pack_pad_*` (room around a child in line boxes, `packing.cpp`) and `pack_allocate_h` (as
   `pack_allocate_y`).
 
+Fixed after the owner's console run of 1.0 (2026-12-12), checked in Ryubing:
+- **Sizes set by scripts were undone every picture.** Our minimum for GT4 Online's layouts is the layout's size
+  (`adopt_online_packing`), and the boxes gave each packed widget that size again. Seen as: the arcade's makers' page with
+  large logos and no scrolling, and Options not reaching Miscellaneous and Spec II. The minimum now follows a size set
+  outside the boxes' own placing (`online_minimum`, `LiveWidget::set_property`).
+- **Skinned models.** Spec II's `.mdl` files hold skin blocks as a DMA tag with VIF unpacks (`read_skin_block`). Read as
+  retail's layout they gave garbage: the GT Auto mechanic and his shadow drew as shards over the car.
+- **Course movies.** The disc has `category`, `maker_game`, `opening_us` and `start_game` only. `App::movie_vfs` finds a
+  missing one on another disc image of the player's.
+
 Checked and needing nothing:
 - **Spec II's physics tables.** Each one GT4R serves was compared with v1.01. The only differences are pointers to moved
   data, plus one byte (static block +9, 0x00 to 0x19) that GT4R never reads. Spec II's physics changes come through its

@@ -72,6 +72,37 @@ SkinBlock read_skin_block(ByteSpan d, size_t at, bool packed) {
         const float scale = f32_at(d, at);
         const u32 n = d[at + 4];
         b.dest = d[at + 5];
+        // Gran Turismo 4 Spec II's layout (GT4 Online's): after the same six bytes, u8 vertices, u8 0xFD, eight zero bytes,
+        // then a DMA tag (u16 quadwords, id 0x70) whose VIF codes start in its upper half: per batch STCYCL, then unpacks
+        // to rows 0x80 (s16 position[3] x scale), 0x81 (s8 normal[3] / 127), 0x82 (three 5-bit weights of 16) and 0x83
+        // (u8 bone[3], the palette slot x 4, 0xFF none). The vertices are the retail file's, in its order.
+        // ❓ The program's own blend for this layout is not read: the weights are taken as n / 16.
+        if (d.size() - at >= 0x20 && d[at + 7] == 0xFD && d[at + 0x13] == 0x70) {
+            b.end = at + 0x20 + size_t(rd16(d, at + 0x10)) * 16;
+            need(d, at, b.end - at);
+            b.vertices.resize(n);
+            u32 next[4] = {0, 0, 0, 0};
+            for (size_t p = at + 0x18; p + 4 <= b.end;) {
+                const u32 code = rd32(d, p), cmd = (code >> 24) & 0x6F, num = (code >> 16) & 0xFF, row = code & 3;
+                p += 4;
+                const size_t size = cmd == 0x69 ? 6 : cmd == 0x6A ? 3 : cmd == 0x6F ? 2 : 0;
+                if (!size || (code & 0x3FC) != 0x80) continue; // (STCYCL, NOP)
+                need(d, p, size * num);
+                for (u32 i = 0; i < num && next[row] < n; ++i) {
+                    SkinVertex& v = b.vertices[next[row]++];
+                    const size_t q = p + size * i;
+                    for (int k = 0; k < 3; ++k) {
+                        if (row == 0 && size == 6) v.pos[k] = float(s16(rd16(d, q + 2 * size_t(k)))) * scale;
+                        if (row == 1 && size == 3) v.normal[k] = float(std::int8_t(d[q + size_t(k)])) / 127.0f;
+                        if (row == 2 && size == 2) v.weights[size_t(k)] = float((rd16(d, q) >> (5 * k)) & 31) / 16.0f;
+                        if (row == 3 && size == 3) v.bones[size_t(k)] = d[q + size_t(k)] == 0xFF ? u8(0) : u8(d[q + size_t(k)] / 4);
+                    }
+                }
+                p += (size * num + 3) & ~size_t(3);
+            }
+            if (next[0] != n) throw FormatError("MDLS skin: fewer vertices than counted");
+            return b;
+        }
         const size_t stride = b.dest ? 13 : 10;
         size_t p = at + 6;
         for (bool more = true; more && b.vertices.size() < n;) {

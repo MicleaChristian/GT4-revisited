@@ -209,6 +209,9 @@ void adopt_online_packing(Widget& w) {
     set("packing", packs ? "1" : "0");
     if (packs)
         if (const std::optional<Rect> g = w.rect("geometry")) {
+            // (`online_minimum`, ours: the minimum is the layout's size, not one the file states. It follows a size set
+            // later by a script or the program's own classes: widgets.cpp.)
+            if (!w.find("minimum_width") && !w.find("minimum_height")) set("online_minimum", "1");
             set("minimum_width", std::to_string(int(g->w)));
             set("minimum_height", std::to_string(int(g->h)));
         }
