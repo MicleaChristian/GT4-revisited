@@ -17,6 +17,16 @@ needs and nothing else. For Windows, macOS, Linux, Android, iOS and VR, use the 
 It is not affiliated with or endorsed by Sony Interactive Entertainment, Polyphony Digital or
 Nintendo.
 
+**Two builds, and you need only one:**
+
+| You play | Download | SD card folder |
+|---|---|---|
+| Gran Turismo 4, unmodded (your retail disc) | **`gt4r.nro`** | `switch/gt4r/` |
+| [Gran Turismo 4 Spec II](#gran-turismo-4-spec-ii) v1.08 | **`gt4specii.nro`** | `switch/gt4specii/` |
+
+Both are in the [latest release](../../releases/latest). `gt4r.nro` is the same file as in the 1.1 release, with no
+change. Keep both only if you play both, each in its own folder with its own disc image.
+
 ## Status
 
 **It runs on a real console at 60 frames a second.** The title, the menus including Gran Turismo
@@ -77,6 +87,31 @@ Discs the original project lists as tested: Gran Turismo 4 `SCUS-97328` v1.01 an
 v1.01, and Gran Turismo 4 Prologue `SCPS-15055` v1.01 and `SCAJ-20066` v1.00. On the Switch only
 `SCUS-97328` v2.00 has been run.
 
+## Gran Turismo 4 Spec II
+
+[Gran Turismo 4 Spec II](https://www.theadmiester.co.uk/specii/) is TheAdmiester's community mod of Gran
+Turismo 4. It is built on the GT4 Online Public Beta (`SCUS-97436`) and adds cars, events, a reworked
+Gran Turismo mode, re-recorded engine and exhaust sounds and many car data fixes. You make the Spec II
+image yourself by patching your own copy, as its site explains; this project contains none of its files.
+
+**`gt4specii.nro`** plays a Spec II v1.08 image:
+
+1. Download `gt4specii.nro` from the [latest release](../../releases/latest).
+2. On the SD card, make the folder `switch/gt4specii/`.
+3. Copy `gt4specii.nro` and your Spec II image into that folder.
+4. Hold **R** while starting any installed game and start **GT4 Revisited Spec II** in the Homebrew
+   Menu.
+
+Its saves, settings and log stay in `switch/gt4specii/`, apart from the retail game's. What works:
+Spec II's own menus, Gran Turismo mode and arcade, its 744 cars and their data, its events, its sounds,
+the race display, and its extra cameras (switch them on in Spec II's settings page in Gran Turismo
+mode, then cycle the views in a race). Not yet: Spec II's gauge style, transmission volume and trigger
+sensitivity settings, any change Spec II made to the physics code itself, and online (which Spec II
+disables too). Known issue: the HOME and power buttons do not respond while the game runs.
+
+How it was done and what is left: [docs/SPEC2.md](docs/SPEC2.md); what to test:
+[docs/SPEC2-TESTING.md](docs/SPEC2-TESTING.md).
+
 ## Building
 
 With [devkitPro](https://devkitpro.org/wiki/Getting_Started) installed (devkitA64, libnx), CMake
@@ -92,7 +127,9 @@ git clone --recurse-submodules <this repository>
 switch/build.sh
 ```
 
-The result is `build-switch/gt4r.nro`. The script builds devkitPro's Switch port of SDL 3.4
+The result is `build-switch/gt4r.nro`. The Spec II build is the same program under another name and
+title: configure with `-DGT4R_SWITCH_TITLE="GT4 Revisited Spec II" -DGT4R_SWITCH_NRO=gt4specii` (it
+then makes `gt4specii.nro`). The script builds devkitPro's Switch port of SDL 3.4
 (it is not packaged) with this fork's deko3d driver for SDL_GPU (`switch/sdl`), puts the
 Switch's changes on the engine submodule
 (`switch/engine-switch.patch`), then builds the game. [docs/SWITCH.md](docs/SWITCH.md) has the
@@ -103,6 +140,7 @@ The other platforms build as upstream describes: [docs/BUILDING.md](docs/BUILDIN
 ## Documents
 
 - [docs/SWITCH.md](docs/SWITCH.md): the Switch port: what differs, building, testing
+- [docs/SPEC2.md](docs/SPEC2.md): Gran Turismo 4 Spec II: the study, what was mapped, what is left
 - [docs/PLAYING.md](docs/PLAYING.md): starting, controls, what works, known problems
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the game sits on the shared engine
 - [docs/FORMATS.md](docs/FORMATS.md): the disc's layout and file formats
@@ -123,6 +161,10 @@ The other platforms build as upstream describes: [docs/BUILDING.md](docs/BUILDIN
   [Switch port of SDL](https://github.com/devkitPro/SDL/tree/switch-sdl-3.4).
 - **[SDL](https://libsdl.org/)**, **[Mesa](https://mesa3d.org/)** (the nouveau driver),
   libchdr, zlib and Speex: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **[Gran Turismo 4 Spec II](https://www.theadmiester.co.uk/specii/)** by TheAdmiester and its
+  contributors ([its scripts](https://github.com/TheAdmiester/OpenAdhoc-GT4SpecII)), with Nenkai's
+  GT4FS, GTAdhocToolchain and OpenAdhoc and ermaccer's PS2PluginInjector: the mod `gt4specii.nro`
+  plays. None of its files are in this project.
 - The Switch port itself: [MicleaChristian](https://github.com/MicleaChristian).
 
 Gran Turismo is a trademark of Sony Interactive Entertainment Inc. You need your own copy of the
