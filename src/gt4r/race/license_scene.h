@@ -107,6 +107,8 @@ private:
         int skinned = -1;
         std::vector<std::unique_ptr<gt3r::render::GpuModel>> models;
         gt3r::scene::Model stored;
+        mdls::BoundSkin bound;                    // `stored` bound to its skin once: the men are posed every picture
+        std::vector<gt3r::scene::Mesh> scratch;   // the posed meshes, kept between pictures
         std::array<std::unique_ptr<gt3r::render::GpuModel>, kMen> posed;
     };
     Set crew_, shadow_;

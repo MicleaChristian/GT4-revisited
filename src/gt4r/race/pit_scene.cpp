@@ -55,6 +55,8 @@ PitScene::PitScene(render::GpuContext* ctx, ByteSpan file) : ctx_(ctx) {
     build_set(file.subspan(crew), bones_, symbols_, skin_, skinned_, models_, stored_, "pit crew");
     if (const u32 shadow = rd32(file, 16); shadow && shadow < file.size() && mdls::is_mdls(file.subspan(shadow)))
         build_set(file.subspan(shadow), shadow_bones_, shadow_symbols_, shadow_skin_, shadow_skinned_, shadow_models_, shadow_stored_, "pit crew's shadow");
+    if (!stored_.meshes.empty()) bound_ = mdls::BoundSkin(stored_.meshes, skin_);
+    if (!shadow_stored_.meshes.empty()) shadow_bound_ = mdls::BoundSkin(shadow_stored_.meshes, shadow_skin_);
 }
 
 void PitScene::build_set(ByteSpan set, std::vector<mdls::Bone>& bones, std::vector<mdls::Symbol>& symbols, mdls::SkinTable& skin, int& skinned,
@@ -671,7 +673,6 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
     const Mat4 root = render::translate(c.place) * render::rotate_y(c.heading);
     std::array<render::Vec3, 4> guns;
     std::array<bool, 4> with{};
-    std::vector<scene::Mesh> meshes;
     for (int k = 0; k < kMen; ++k) {
         const Man& m = c.men[size_t(k)];
         if (number(c, k) < 0 || m.idle) continue;
@@ -691,7 +692,10 @@ void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel
                 items.push_back({models[s.value].get(), to * it->second, 0});
             }
             if (skinned < 0 || size_t(skinned) >= models.size() || !models[size_t(skinned)]) return;
-            mdls::pose(stored.meshes, skin, menu::palette(bones, nodes), meshes);
+            // (bound once: mdls::pose looks every vertex up and blends it in the PS2's arithmetic, too slow for every picture)
+            const bool shadow = &stored == &shadow_stored_;
+            std::vector<scene::Mesh>& meshes = shadow ? shadow_scratch_ : scratch_;
+            (shadow ? shadow_bound_ : bound_).pose(menu::palette(bones, nodes), meshes);
             std::unique_ptr<render::GpuModel>& g = posed[size_t(k)];
             if (!g) g = std::make_unique<render::GpuModel>(*ctx_, *models[size_t(skinned)]);
             if (g->update_geometry(meshes)) items.push_back({g.get(), to, 0});

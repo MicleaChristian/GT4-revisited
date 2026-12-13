@@ -249,6 +249,8 @@ typedef struct DekoDeferred
     DekoAlloc alloc;
     Sint32 descriptor;
     Uint64 serial; // the last command buffer handed out before the release: none after it names the resource
+    Uint64 ticks;  // when it was released (ms), and how many frames had been presented then
+    Uint64 presents;
 } DekoDeferred;
 
 struct DekoRenderer
@@ -288,6 +290,7 @@ struct DekoRenderer
 
     DekoWindowData *window;
     Uint32 allowed_frames_in_flight;
+    Uint64 presents; // frames presented
 };
 
 // Logging
@@ -519,9 +522,18 @@ static void DEKO_Collect(DekoRenderer *renderer)
     for (Uint32 i = 0; i < renderer->num_active; i += 1) {
         oldest = SDL_min(oldest, renderer->active[i]->acquire_id);
     }
+    // A fence is released by the 3D engine, and a buffer copy runs on the copy engine: nothing
+    // says the copy has ended when the fence of its command buffer has. So buffer memory (not a
+    // texture's, nor a descriptor: a load makes and drops many, and their count is small) also waits a few
+    // frames (or, with nothing presented, a tenth of a second) before another use: a transfer
+    // buffer written again too early gave the copy another upload's bytes (a posed figure drawn
+    // as spikes on the console; an emulator copies at once and never shows it).
+    const Uint64 now = SDL_GetTicks();
     Uint32 kept = 0;
     for (Uint32 i = 0; i < renderer->num_deferred; i += 1) {
-        if (renderer->deferred[i].serial < oldest) {
+        const DekoDeferred *d = &renderer->deferred[i];
+        const bool aged = d->kind != DEKO_DEFERRED_DATA || renderer->presents - d->presents >= 3 || now - d->ticks >= 100;
+        if (d->serial < oldest && aged) {
             DEKO_FreeDeferred(renderer, &renderer->deferred[i]);
         } else {
             renderer->deferred[kept++] = renderer->deferred[i];
@@ -544,7 +556,9 @@ static void DEKO_Defer(DekoRenderer *renderer, DekoDeferredKind kind, const Deko
     }
     item.descriptor = descriptor;
     item.serial = renderer->acquire_counter;
-    if (renderer->num_active == 0 && renderer->num_in_flight == 0) {
+    item.ticks = SDL_GetTicks();
+    item.presents = renderer->presents;
+    if (kind != DEKO_DEFERRED_DATA && renderer->num_active == 0 && renderer->num_in_flight == 0) {
         DEKO_FreeDeferred(renderer, &item);
         return;
     }
@@ -2342,6 +2356,7 @@ static DekoFence *DEKO_SubmitInternal(DekoCommandBuffer *cb, bool keep_fence)
         DekoWindowData *data = cb->present_windows[i];
         if (data->acquired >= 0 && data->swapchain) {
             dkQueuePresentImage(renderer->queue, data->swapchain, data->acquired);
+            renderer->presents += 1;
             data->acquired = -1;
             if (data->num_present_fences < MAX_FRAMES_IN_FLIGHT) {
                 SDL_AtomicIncRef(&fence->refs);

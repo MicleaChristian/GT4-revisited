@@ -46,6 +46,11 @@ deko3d is not a renderer SDL has: `switch/sdl` adds it to devkitPro's port.
 - `switch/sdl/src/gpu/deko3d/SDL_gpu_deko3d.c`: the SDL_GPU driver. Its first comment says how
   deko3d differs from the APIs SDL_GPU was shaped on and what the driver does about each. Not
   there: compute, storage textures and buffers, indirect draws (the game uses none).
+  Released buffer memory waits three presented frames (or a tenth of a second) before another
+  use: deko3d's fence is released by the 3D engine while a buffer copy runs on the copy engine,
+  and a transfer buffer written again too early gave the copy another upload's bytes (the license
+  test's staff drawn as spikes on the console; an emulator copies at once and never shows it).
+  After a change to this file, build and install `<build folder>/_sdl/build` again and relink.
 - `switch/sdl/sdl-switch.patch`: SDL's own files. A window made without `SDL_WINDOW_OPENGL` has
   no EGL surface (the console's one native window takes OpenGL ES's pictures or deko3d's, not
   both); the build has the driver; SDL's GPU 2D renderer

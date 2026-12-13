@@ -78,6 +78,7 @@ void LicenseScene::build_set(ByteSpan set, Set& out, const char* name) {
         if (int(i) == out.skinned) out.stored = m;
         out.models[i] = std::make_unique<render::GpuModel>(*ctx_, m);
     }
+    if (!out.stored.meshes.empty()) out.bound = mdls::BoundSkin(out.stored.meshes, out.skin);
 }
 
 void LicenseScene::set_motion(int k, const char* name) {
@@ -215,7 +216,6 @@ bool LicenseScene::camera(CameraShot& out, bool before) const {
 
 void LicenseScene::add_items(std::vector<render::DrawItem>& items) {
     if (!on_ || !drawn_ || !ctx_) return;
-    std::vector<scene::Mesh> meshes;
     for (int k = 0; k < kMen; ++k) {
         const Man& man = men_[size_t(k)];
         if (man.sequence < 0 || size_t(man.object) >= motions_.size()) continue;
@@ -231,10 +231,12 @@ void LicenseScene::add_items(std::vector<render::DrawItem>& items) {
                 items.push_back({set.models[s.value].get(), to * it->second, 0});
             }
             if (set.skinned < 0 || size_t(set.skinned) >= set.models.size() || !set.models[size_t(set.skinned)]) return;
-            mdls::pose(set.stored.meshes, set.skin, menu::palette(set.bones, nodes), meshes);
+            // (bound once: mdls::pose looks every vertex up and blends it in the PS2's arithmetic, which for three men and
+            // their shadows every picture took three times a race's own work)
+            set.bound.pose(menu::palette(set.bones, nodes), set.scratch);
             std::unique_ptr<render::GpuModel>& g = set.posed[size_t(k)];
             if (!g) g = std::make_unique<render::GpuModel>(*ctx_, *set.models[size_t(set.skinned)]);
-            if (g->update_geometry(meshes)) items.push_back({g.get(), to, 0});
+            if (g->update_geometry(set.scratch)) items.push_back({g.get(), to, 0});
         };
         if (shadows_ && shadow_.skinned >= 0) {
             // The shadow's figure thrown along the light, at most 1.5 m a metre, onto the road's plane under the man (0x408490,

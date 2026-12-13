@@ -166,6 +166,9 @@ private:
     std::vector<std::unique_ptr<render::GpuModel>> shadow_models_;
     gt3r::scene::Model shadow_stored_;
     std::array<std::unique_ptr<render::GpuModel>, kMen> shadow_posed_;
+    // The crew's and the shadow's figures bound to their skins once (the men are posed every picture), and the posed meshes.
+    mdls::BoundSkin bound_, shadow_bound_;
+    std::vector<gt3r::scene::Mesh> scratch_, shadow_scratch_;
     render::Vec3 shear_{0, 0, 0};
     bool shadows_ = false;
     std::unique_ptr<render::GpuModel> hose_model_, hose_lines_;
